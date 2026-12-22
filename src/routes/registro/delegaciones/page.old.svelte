@@ -1,17 +1,17 @@
 <script lang="ts">
     import { onMount, onDestroy } from "svelte";
-    import TituloRegistro from "$lib/components/TituloRegistro.svelte";
-    import ComiteCarousel from "$lib/components/ComiteCarousel.svelte";
-    import SearchSelect from "$lib/components/SearchSelect.svelte";
-    import { intlPhone } from "$lib/actions/intlPhone";
+    import TituloRegistro from "#lib/components/TituloRegistro.svelte";
+    import ComiteCarousel from "#lib/components/ComiteCarousel.svelte";
+    import SearchSelect from "#lib/components/SearchSelect.svelte";
+    import { intlPhone } from "#lib/actions/intlPhone.ts";
     import { polyfillCountryFlagEmojis } from "country-flag-emoji-polyfill";
-    import { onChangeSaveCookie, resetValuesFromCookies, validateNumInput } from "$lib/util";
-    import { registroTitleNav } from "$lib/stores/registro-title-nav";
+    import { onChangeSaveCookie, resetValuesFromCookies, validateNumInput } from "#lib/util.ts";
+    import { registroTitleNav } from "#lib/stores/registro-title-nav.ts";
     import {
         comites,
         getComitePorSiglas,
         getHorarioComite
-    } from "$lib/data/comites";
+    } from "#lib/data/comites.ts";
     import {
         delegaciones,
         formatoPrecio,
@@ -24,11 +24,11 @@
         registroConfig,
         type Delegacion,
         type DelegacionGrupo
-    } from "$lib/data/registro";
-    import { paises } from "$lib/data/paises.json";
+    } from "#lib/data/registro.ts";
+    import { paises } from "#lib/data/paises.json";
     import "intl-tel-input/build/css/intlTelInput.css";
     import "bootstrap/dist/css/bootstrap.min.css";
-    import "$lib/styles/registro-form.css";
+    import "#lib/styles/registro-form.css";
 
     // Workaround para emojis de banderas en algunos navegadores
     polyfillCountryFlagEmojis();
@@ -632,7 +632,7 @@
 
                 <div>
                     <label for="edad_{i}" class="form-label">Edad <span style="color: red;">*</span></label>
-                    <input oninput={(ev) => onChangeEdad(ev, i)} bind:value={edadValues[i]} class="form-control" required autocomplete="off" name="edad_{i}" placeholder={`${registroConfig.participantes.edadMinima}-${registroConfig.participantes.edadMaxima} años`} type="text" maxlength="2" inputmode="numeric" class:is-invalid={!validateNumInput(edadValues[i], registroConfig.participantes.edadMinima, registroConfig.participantes.edadMaxima)}>
+                    <input oninput={(ev) => onChangeEdad(ev, i)} bind:value={edadValues[i]} class={["form-control", { "is-invalid": !validateNumInput(edadValues[i], registroConfig.participantes.edadMinima, registroConfig.participantes.edadMaxima) }]} required autocomplete="off" name="edad_{i}" placeholder={`${registroConfig.participantes.edadMinima}-${registroConfig.participantes.edadMaxima} años`} type="text" maxlength="2" inputmode="numeric">
                     <div class="invalid-feedback">La edad no es válida.</div>
                 </div>
 
@@ -643,7 +643,7 @@
 
                 <div>
                     <label for="correo_{i}" class="form-label">Correo electrónico <span style="color: red;">*</span></label>
-                    <input oninput={(ev) => onChangeCorreo(ev, i)} class="form-control" required autocomplete="off" name="correo_{i}" placeholder="ejemplo@dominio.com" type="email" maxlength="150" class:is-invalid={!correoValidity[i]}>
+                    <input oninput={(ev) => onChangeCorreo(ev, i)} class={["form-control", { "is-invalid": !correoValidity[i] }]} required autocomplete="off" name="correo_{i}" placeholder="ejemplo@dominio.com" type="email" maxlength="150">
                     <div class="invalid-feedback">El correo no es válido.</div>
                 </div>
 

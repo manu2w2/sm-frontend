@@ -1,5 +1,5 @@
 import type { PageLoad } from "./$types";
-import { nombreEdicion, registroConfig } from "$lib/data/registro";
+import { nombreEdicion, registroConfig } from "#lib/data/registro.ts";
 
 export const load: PageLoad = () => {
     return {

@@ -1,6 +1,6 @@
 <script lang="ts">
     import BeholdWidget from "@behold/svelte";
-    import { nombreEdicion, registroConfig } from "$lib/data/registro";
+    import { nombreEdicion, registroConfig } from "#lib/data/registro.ts";
 
     const websiteStructuredData = {
         "@context": "https://schema.org",

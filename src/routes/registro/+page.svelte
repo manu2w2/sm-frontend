@@ -1,8 +1,8 @@
 <script lang="ts">
     import { onMount } from "svelte";
-    import { delegationRequest } from "$lib/registration/delegations";
-    import { facultyStatus } from "$lib/registration/faculty";
-    import { registroConfig } from "$lib/data/registro";
+    import { delegationRequest } from "#lib/registration/delegations.ts";
+    import { facultyStatus } from "#lib/registration/faculty.ts";
+    import { registroConfig } from "#lib/data/registro.ts";
 
     let facultyOpen = $state(false);
     let delegationsOpen = $state(false);
@@ -50,7 +50,7 @@
 
 <section class="registration-options" aria-label="Convocatorias">
     {#each convocatorias as convocatoria, index}
-        <article class:reverse={index % 2 === 1} style="--card-color: {convocatoria.color}">
+        <article class={{ reverse: index % 2 === 1 }} style="--card-color: {convocatoria.color}">
             <figure>
                 <img src={convocatoria.image} alt={convocatoria.alt} loading={index === 0 ? "eager" : "lazy"} />
                 <span>{(index === 0 && delegationsOpen) || (index === 1 && facultyOpen) ? "Abierto" : "Próximamente"}</span>

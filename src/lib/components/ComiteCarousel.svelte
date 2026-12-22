@@ -69,7 +69,7 @@
     <div id="carousel-comite-{index}-{comite}" class="carousel slide" data-bs-ride="carousel" data-bs-touch="true" bind:this={carouselDiv}>
         <div class="carousel-inner">
             {#each { length: cantidadImagenes }, i}
-                <div class="carousel-item" class:active={i == 0} data-bs-interval="8000">
+                <div class={["carousel-item", { active: i == 0 }]} data-bs-interval="8000">
                     <div class="d-flex justify-content-center">
                         <img src="/assets/img/comites/{comite}/{i + 1}.webp" class="d-block" width="1080" height="1080" alt="Foto del comité {comite.toUpperCase()} del SMMUN.">
                     </div>

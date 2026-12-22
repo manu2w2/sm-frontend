@@ -1,6 +1,6 @@
 <script lang="ts">
-    import SmmunEdition from "$lib/components/SmmunEdition.svelte";
-    import { registroConfig } from "$lib/data/registro";
+    import SmmunEdition from "#lib/components/SmmunEdition.svelte";
+    import { registroConfig } from "#lib/data/registro.ts";
 
     const mission = "Ofrecer una experiencia formativa que reconozca y celebre la esencia única de cada persona, construyendo espacios donde las juventudes puedan expresar sus ideas, descubrir su voz y asumirse como agentes de cambio. A través del debate, la reflexión y la convivencia, buscamos fomentar habilidades como la empatía, la colaboración, la escucha activa y el liderazgo con propósito.\n\nBuscamos crear una experiencia que trascienda lo académico y permita encender en cada asistente esa chispa interior que impulsa a crear un mundo más justo, consciente y profundamente humano.";
 

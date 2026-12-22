@@ -1,6 +1,6 @@
 <script lang="ts">
     import { onMount } from "svelte";
-    import { etiquetaEdicion, registroConfig } from "$lib/data/registro";
+    import { etiquetaEdicion, registroConfig } from "#lib/data/registro.ts";
     const IDEMPOTENCY_TAB_NAME_PREFIX = "smmun-registro-tab:";
 
     function getStorageKeyFromForm(form: string | null) {

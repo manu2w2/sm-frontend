@@ -1,8 +1,8 @@
 <script lang="ts">
     import { onMount, tick } from "svelte";
-    import { delegationRequest, fields, levels, todayInMexico, yearsEarlier } from "$lib/registration/delegations";
-    import type { RegistrationStatus } from "$lib/registration/delegations";
-    import RegistrationPage from "$lib/components/RegistrationPage.svelte";
+    import { delegationRequest, fields, levels, todayInMexico, yearsEarlier } from "#lib/registration/delegations.ts";
+    import type { RegistrationStatus } from "#lib/registration/delegations.ts";
+    import RegistrationPage from "#lib/components/RegistrationPage.svelte";
 
     type Person = Record<string, string>;
     type Preference = { committee: string; ids: string[] };

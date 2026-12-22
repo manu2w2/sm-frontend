@@ -1,7 +1,7 @@
 <script lang="ts">
     import { page } from "$app/state";
     import { onMount } from "svelte";
-    import { registroConfig } from "$lib/data/registro";
+    import { registroConfig } from "#lib/data/registro.ts";
 
     let { home = false }: { home?: boolean } = $props();
 
@@ -43,7 +43,7 @@
 
 <svelte:window onkeydown={handleKeydown} />
 
-<nav class:home class:scrolled class:menu-open={menuOpen} aria-label="Navegación principal">
+<nav class={{ home, scrolled, "menu-open": menuOpen }} aria-label="Navegación principal">
     <div class="nav-inner">
         <a class="brand" href="/" aria-label={`${registroConfig.edicion}, inicio`} onclick={closeMenu}>
             <img src="/assets/img/logos/principal.svg" alt="" />
@@ -55,7 +55,7 @@
 
         <div class="desktop-links">
             {#each pages as item}
-                <a class:active={isActive(item.href)} href={item.href} style="--item-color: {item.color}">
+                <a class={{ active: isActive(item.href) }} href={item.href} style="--item-color: {item.color}">
                     <img src="/assets/img/stars/{item.star}" alt="" />
                     <span>{item.label}</span>
                 </a>
@@ -63,8 +63,7 @@
         </div>
 
         <button
-            class="hamburger"
-            class:active={menuOpen}
+            class={["hamburger", { active: menuOpen }]}
             type="button"
             aria-label={menuOpen ? "Cerrar menú" : "Abrir menú"}
             aria-expanded={menuOpen}
@@ -77,7 +76,7 @@
         </button>
     </div>
 
-    <div id="mobile-menu" class="mobile-menu" class:active={menuOpen} aria-hidden={!menuOpen}>
+    <div id="mobile-menu" class={["mobile-menu", { active: menuOpen }]} aria-hidden={!menuOpen}>
         <img class="menu-star star-one" src="/assets/img/stars/4.svg" alt="" />
         <img class="menu-star star-two" src="/assets/img/stars/9.svg" alt="" />
         <div class="mobile-brand">
@@ -89,7 +88,7 @@
         <div class="mobile-links">
             {#each pages as item, index}
                 <a
-                    class:active={isActive(item.href)}
+                    class={{ active: isActive(item.href) }}
                     href={item.href}
                     style="--item-color: {item.color}; --delay: {index * 55}ms"
                     tabindex={menuOpen ? 0 : -1}

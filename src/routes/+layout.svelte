@@ -4,9 +4,9 @@
     import { cubicOut } from "svelte/easing";
     import { fly } from "svelte/transition";
     import "@fortawesome/fontawesome-free/css/all.min.css";
-    import Footer from "$lib/components/Footer.svelte";
-    import Navbar from "$lib/components/Navbar.svelte";
-    import { nombreEdicion } from "$lib/data/registro";
+    import Footer from "#lib/components/Footer.svelte";
+    import Navbar from "#lib/components/Navbar.svelte";
+    import { nombreEdicion } from "#lib/data/registro.ts";
 
     let { children } = $props();
     let prefersReducedMotion = $state(false);
@@ -46,7 +46,7 @@
 
 <Navbar home={isHome} />
 
-<main class={pageName} class:with-nav={!isHome}>
+<main class={[pageName, { "with-nav": !isHome }]}>
     {#key page.url.pathname}
         <div
             class="page-transition"

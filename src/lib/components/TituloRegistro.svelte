@@ -1,10 +1,10 @@
 <script lang="ts">
-    import { etiquetaEdicion } from "$lib/data/registro";
+    import { etiquetaEdicion } from "#lib/data/registro.ts";
 
     let { text, edition = etiquetaEdicion, tagline = "Enciende tu voz. Comparte lo que te mueve.", compact = false }: { text: string; edition?: string; tagline?: string; compact?: boolean } = $props();
 </script>
 
-<section class="registration-title" class:compact>
+<section class={["registration-title", { compact }]}>
     <img class="registration-title__star registration-title__star--left" src="/assets/img/stars/4.svg" alt="" />
     <img class="registration-title__star registration-title__star--right" src="/assets/img/stars/9.svg" alt="" />
 

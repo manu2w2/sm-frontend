@@ -1,9 +1,9 @@
 <script lang="ts">
     import type { Snippet } from "svelte";
-    import TituloRegistro from "$lib/components/TituloRegistro.svelte";
-    import "$lib/styles/our-spark-tokens.css";
-    import "$lib/styles/our-spark-typography.css";
-    import "$lib/styles/registration-page.css";
+    import TituloRegistro from "#lib/components/TituloRegistro.svelte";
+    import "#lib/styles/our-spark-tokens.css";
+    import "#lib/styles/our-spark-typography.css";
+    import "#lib/styles/registration-page.css";
 
     let { title, children }: { title: string; children: Snippet } = $props();
 </script>

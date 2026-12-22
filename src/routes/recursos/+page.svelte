@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { registroConfig } from "$lib/data/registro";
+    import { registroConfig } from "#lib/data/registro.ts";
 </script>
 
 <section class="resources-coming-soon">

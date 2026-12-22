@@ -1,7 +1,7 @@
 <script lang="ts">
     import { onMount, tick } from "svelte";
-    import { facultyStatus, submitFaculty, type FacultyStatus } from "$lib/registration/faculty";
-    import RegistrationPage from "$lib/components/RegistrationPage.svelte";
+    import { facultyStatus, submitFaculty, type FacultyStatus } from "#lib/registration/faculty.ts";
+    import RegistrationPage from "#lib/components/RegistrationPage.svelte";
 
     const fields = [
         ["firstName", "Nombres", "text", "given-name"], ["lastName", "Apellidos", "text", "family-name"],

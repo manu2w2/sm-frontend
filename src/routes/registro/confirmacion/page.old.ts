@@ -1,5 +1,5 @@
 import type { Load } from "@sveltejs/kit";
-import { nombreEdicion, registroConfig } from "$lib/data/registro";
+import { nombreEdicion, registroConfig } from "#lib/data/registro.ts";
 
 export const load: Load = () => {
     return {

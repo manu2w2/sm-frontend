@@ -128,7 +128,7 @@
 
 <svelte:window onclick={handleWindowClick} onkeydown={handleWindowKeydown} />
 
-<div class="search-select" class:open bind:this={container}>
+<div class={["search-select", { open }]} bind:this={container}>
     <select
         class="native-select"
         bind:this={nativeSelect}
@@ -149,8 +149,7 @@
     </select>
 
     <button
-        class="select-trigger"
-        class:placeholder={!selectedOption}
+        class={["select-trigger", { placeholder: !selectedOption }]}
         bind:this={trigger}
         id={name}
         type="button"
@@ -186,8 +185,7 @@
                         {#if group}<div class="option-group">{group}</div>{/if}
                         {#each groupOptions as option}
                             <button
-                                class="select-option"
-                                class:selected={option.value === value}
+                                class={["select-option", { selected: option.value === value }]}
                                 type="button"
                                 role="option"
                                 aria-selected={option.value === value}

@@ -1,13 +1,13 @@
 <script lang="ts">
     import { onMount } from "svelte";
-    import SearchSelect from "$lib/components/SearchSelect.svelte";
-    import { intlPhone } from "$lib/actions/intlPhone";
-    import { registroConfig } from "$lib/data/registro";
-    import { onChangeSaveCookie, resetValuesFromCookies, validateNumInput } from "$lib/util";
-    import { paises } from "$lib/data/paises.json";
+    import SearchSelect from "#lib/components/SearchSelect.svelte";
+    import { intlPhone } from "#lib/actions/intlPhone.ts";
+    import { registroConfig } from "#lib/data/registro.ts";
+    import { onChangeSaveCookie, resetValuesFromCookies, validateNumInput } from "#lib/util.ts";
+    import { paises } from "#lib/data/paises.json";
     import "intl-tel-input/build/css/intlTelInput.css";
     import "bootstrap/dist/css/bootstrap.min.css";
-    import "$lib/styles/registro-form.css";
+    import "#lib/styles/registro-form.css";
 
     let { index } = $props();
 
@@ -110,7 +110,7 @@
 
         <div>
             <label class="form-label" for="edad_d{index}">Edad <span style="color: red">*</span></label>
-            <input oninput={(ev) => onChangeEdad(ev)} bind:value={edadValue} autocomplete="off" class="form-control focus-ring focus-ring-danger focus-ring focus-ring-danger input-edad" maxlength="2" name="edad_d{index}" placeholder={`${registroConfig.participantes.edadMinima}-${registroConfig.participantes.edadMaxima} años`} required inputmode="numeric" class:is-invalid={!validateNumInput(edadValue, registroConfig.participantes.edadMinima, registroConfig.participantes.edadMaxima)}>
+            <input oninput={(ev) => onChangeEdad(ev)} bind:value={edadValue} autocomplete="off" class={["form-control focus-ring focus-ring-danger focus-ring focus-ring-danger input-edad", { "is-invalid": !validateNumInput(edadValue, registroConfig.participantes.edadMinima, registroConfig.participantes.edadMaxima) }]} maxlength="2" name="edad_d{index}" placeholder={`${registroConfig.participantes.edadMinima}-${registroConfig.participantes.edadMaxima} años`} required inputmode="numeric">
             <div class="invalid-feedback">La edad no es válida.</div>
         </div>
 
@@ -122,7 +122,7 @@
 
         <div>
             <label class="form-label" for="correo_d{index}">Correo electrónico <span style="color: red">*</span></label>
-            <input oninput={(ev) => onChangeCorreo(ev)} autocomplete="off" class="form-control focus-ring focus-ring-danger focus-ring focus-ring-danger input-correo" maxlength="150" name="correo_d{index}" placeholder="ejemplo@dominio.com" required type="email" class:is-invalid={!correoValidity}>
+            <input oninput={(ev) => onChangeCorreo(ev)} autocomplete="off" class={["form-control focus-ring focus-ring-danger focus-ring focus-ring-danger input-correo", { "is-invalid": !correoValidity }]} maxlength="150" name="correo_d{index}" placeholder="ejemplo@dominio.com" required type="email">
             <div class="invalid-feedback">El correo no es válido.</div>
         </div>
 

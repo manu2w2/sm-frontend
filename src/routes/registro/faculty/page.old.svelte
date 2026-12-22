@@ -1,17 +1,17 @@
 <script lang="ts">
     import { onMount, onDestroy } from "svelte";
-    import TituloRegistro from "$lib/components/TituloRegistro.svelte";
-    import DelegacionFaculty from "$lib/components/DelegacionFaculty.svelte";
-    import SearchSelect from "$lib/components/SearchSelect.svelte";
-    import { intlPhone } from "$lib/actions/intlPhone";
-    import { onChangeSaveCookie, resetValuesFromCookies, validateNumInput } from "$lib/util";
-    import { registroTitleNav } from "$lib/stores/registro-title-nav";
-    import { comites } from "$lib/data/comites";
-    import { formatoPrecio, registroConfig } from "$lib/data/registro";
-    import { paises } from "$lib/data/paises.json";
+    import TituloRegistro from "#lib/components/TituloRegistro.svelte";
+    import DelegacionFaculty from "#lib/components/DelegacionFaculty.svelte";
+    import SearchSelect from "#lib/components/SearchSelect.svelte";
+    import { intlPhone } from "#lib/actions/intlPhone.ts";
+    import { onChangeSaveCookie, resetValuesFromCookies, validateNumInput } from "#lib/util.ts";
+    import { registroTitleNav } from "#lib/stores/registro-title-nav.ts";
+    import { comites } from "#lib/data/comites.ts";
+    import { formatoPrecio, registroConfig } from "#lib/data/registro.ts";
+    import { paises } from "#lib/data/paises.json";
     import "intl-tel-input/build/css/intlTelInput.css";
     import "bootstrap/dist/css/bootstrap.min.css";
-    import "$lib/styles/registro-form.css";
+    import "#lib/styles/registro-form.css";
 
     // Observador para cambiar el nav
     let navObserver: IntersectionObserver;
@@ -360,7 +360,7 @@
 
         <div>
             <label for="correo_faculty" class="form-label">Correo electrónico <span style="color: red;">*</span></label>
-            <input oninput={(ev) => onChangeCorreo(ev)} class="form-control focus-ring focus-ring-danger input-correo" required autocomplete="off" name="correo_faculty" placeholder="ejemplo@dominio.com" type="email" maxlength="150" class:is-invalid={!correoValidity}>
+            <input oninput={(ev) => onChangeCorreo(ev)} class={["form-control focus-ring focus-ring-danger input-correo", { "is-invalid": !correoValidity }]} required autocomplete="off" name="correo_faculty" placeholder="ejemplo@dominio.com" type="email" maxlength="150">
             <div class="invalid-feedback">El correo no es válido.</div>
         </div>
 
@@ -400,7 +400,7 @@
 
         <div>
             <label for="numero_delegaciones" class="form-label">¿Cuántas personas conformarán la delegación oficial? <span style="color: red;">*</span></label>
-            <input oninput={onChangeNumeroDelegaciones} class="form-control focus-ring focus-ring-danger" required autocomplete="off" name="numero_delegaciones" placeholder={`Mínimo ${registroConfig.participantes.minimoDelegacionOficial} personas`} type="text" maxlength="2" inputmode="numeric" bind:value={numeroDelegacionesValue} class:is-invalid={!numeroDelegacionesValidity}>
+            <input oninput={onChangeNumeroDelegaciones} class={["form-control focus-ring focus-ring-danger", { "is-invalid": !numeroDelegacionesValidity }]} required autocomplete="off" name="numero_delegaciones" placeholder={`Mínimo ${registroConfig.participantes.minimoDelegacionOficial} personas`} type="text" maxlength="2" inputmode="numeric" bind:value={numeroDelegacionesValue}>
             <div class="invalid-feedback">El número no es válido.</div>
         </div>
     </div>

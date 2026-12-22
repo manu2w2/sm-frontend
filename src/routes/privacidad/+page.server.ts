@@ -1,4 +1,4 @@
-import { privacidad } from '$lib/data/privacidad';
+import { privacidad } from '#lib/data/privacidad.ts';
 
 // Keep the address out of shared browser modules and other page loads.
 export const load = () => ({
