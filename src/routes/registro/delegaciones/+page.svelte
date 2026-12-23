@@ -2,8 +2,10 @@
     import { onMount, tick } from "svelte";
     import type { Iso2 } from "intl-tel-input";
     import { registroConfig } from "#lib/data/registro.ts";
-    import { delegationRequest, fields, levels, todayInMexico, yearsEarlier } from "#lib/registration/delegations.ts";
+    import { delegationRequest, delegationStatus, fields, levels, todayInMexico, yearsEarlier } from "#lib/registration/delegations.ts";
     import type { RegistrationStatus } from "#lib/registration/delegations.ts";
+    import SearchSelect from "#lib/components/SearchSelect.svelte";
+    import { committeeOption, delegationOption } from "#lib/registration/preferenceOptions.ts";
     import RegistrationReceipt from "#lib/components/RegistrationReceipt.svelte";
     import RegistrationConsent from "#lib/components/RegistrationConsent.svelte";
     import RegistrationFolio from "#lib/components/RegistrationFolio.svelte";
@@ -75,14 +77,15 @@
     let pending: { key: string; body: FormData } | undefined = $state();
     const waiting = $derived(status?.open && !status.hasCapacity);
     const options = $derived(status?.open ? status.options : []);
-    const committees = $derived([...new Set(options.map(option => option.committee))]);
+    const committees = $derived(new Map(options.map(option => [option.committee, option])));
+    const committeeOptions = $derived(Array.from(committees.values(), committeeOption));
     const ageLimit = $derived(status?.open ? yearsEarlier(status.startsOn, registroConfig.participantes.edadMinima) : "");
     const optionsFor = (committee: string) => options.filter(option => option.committee === committee);
     const paymentRequired = $derived(!official && !waiting);
     const money = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
 
     async function load() {
-        const next: RegistrationStatus = await delegationRequest("status?people=" + people);
+        const next = await delegationStatus(people);
         const before = status;
         status = next;
         available = true;
@@ -101,9 +104,9 @@
             }
         }
         if (!next.hasCapacity) receiptFiles = undefined;
-        const count = Math.min(3, committees.length);
+        const count = Math.min(3, committees.size);
         const selected = preferences.filter(choice => choice.committee);
-        const remaining = selected.filter(choice => committees.includes(choice.committee));
+        const remaining = selected.filter(choice => committees.has(choice.committee));
         let discarded = remaining.length < selected.length;
         preferences = Array.from({ length: count }, (_, index) => {
             const choice = remaining[index];
@@ -229,7 +232,7 @@
     async function validateClearedPreference(id: string) {
         await tick();
         const select = document.getElementById(id);
-        if (select instanceof HTMLSelectElement) showFieldError(select);
+        if (select instanceof HTMLInputElement) showFieldError(select);
     }
 
     function setCommittee(index: number, committee: string) {
@@ -356,7 +359,7 @@
             <p>Recibimos tu solicitud de registro.</p>
         {/if}
         <RegistrationFolio folio={result.folio} />
-        <p>Te invitamos a estar pendiente de tu correo.{#if people === 1} Enviaremos el acuse a <strong>{participants[0].email}</strong>.{/if}</p>
+        <p>Te invitamos a estar pendiente de tu correo. {#if people === 1}Enviaremos el acuse a <strong>{participants[0].email}</strong>.{/if}</p>
         {#if !result.waitlisted}<p>El Comité Organizador te comunicará la asignación una vez confirmada.</p>{/if}
         <a class="home" href="/">Volver al inicio</a>
     {:else if !available}
@@ -512,20 +515,18 @@
                                 </details>
                             {/each}
                         {:else if step === 2}
-                            {#if committees.length === 0}
+                            {#if committees.size === 0}
                                 <p>Actualmente no hay comités disponibles para la selección. El Comité Organizador revisará la solicitud manualmente.</p>
                             {:else}
                                 <p><strong>Nota:</strong> Si ninguna de las opciones seleccionadas está disponible, queda a consideración del Modelo la asignación, alineada a las opciones que escogiste.</p>
                                 {#each preferences as choice, index (choice)}
+                                    {const delegations = $derived(optionsFor(choice.committee).map(delegationOption))}
                                     <fieldset class="form-card" aria-label={ordinals[index] + " opción de comité"}>
-                                        <label>Selecciona tu {ordinals[index].toLowerCase()} opción de comité
-                                            <select id={"committee-" + index} value={choice.committee} required onchange={event => setCommittee(index, event.currentTarget.value)}>
-                                                <option value="" disabled>Selecciona una opción</option>
-                                                {#each committees as committee (committee)}
-                                                    <option value={committee} disabled={preferences.some((other, j) => j < index && other.committee === committee)}>{committee}</option>
-                                                {/each}
-                                            </select>
-                                        </label>
+                                        <SearchSelect id={"committee-" + index}
+                                            label={`Selecciona tu ${ordinals[index].toLowerCase()} opción de comité`}
+                                            placeholder="Buscar comité o siglas…" options={committeeOptions} value={choice.committee}
+                                            disabledValues={preferences.slice(0, index).map(other => other.committee)}
+                                            onchange={committee => setCommittee(index, committee)} />
                                         {#if choice.committee}
                                             {#if preferences.length > 1}
                                                 <div class="reorder">
@@ -543,16 +544,13 @@
                                             {/if}
                                             <hr />
                                         {/if}
-                                        {#each optionsFor(choice.committee).slice(0, 3) as optionAtRank, rank (optionAtRank.id)}
-                                            <label>{ordinals[rank]} opción de delegación
-                                                <select id={`delegation-${index}-${rank}`} value={choice.ids[rank] ?? ""} required
-                                                    onchange={event => setDelegation(index, rank, event.currentTarget.value)}>
-                                                    <option value="" disabled>Selecciona una opción</option>
-                                                    {#each optionsFor(choice.committee) as option (option.id)}
-                                                        <option value={option.id} disabled={choice.ids.slice(0, rank).includes(option.id)}>{option.name}</option>
-                                                    {/each}
-                                                </select>
-                                            </label>
+                                        {#each delegations.slice(0, 3) as optionAtRank, rank (optionAtRank.value)}
+                                            <SearchSelect id={`delegation-${index}-${rank}`}
+                                                label={ordinals[rank] + " opción de delegación"}
+                                                placeholder="Buscar delegación…"
+                                                options={delegations} value={choice.ids[rank] ?? ""}
+                                                disabledValues={choice.ids.slice(0, rank)}
+                                                onchange={id => setDelegation(index, rank, id)} />
                                         {/each}
                                     </fieldset>
                                 {/each}
@@ -589,9 +587,15 @@
                                     {@render section(2)}
                                     <ol class="preferences" role="list">
                                         {#each preferences as choice (choice.committee)}
+                                            {const available = $derived(optionsFor(choice.committee))}
                                             <li>
-                                                <strong>{choice.committee}</strong>
-                                                <span>{choice.ids.map(id => optionsFor(choice.committee).find(option => option.id === id)?.name).join(", ")}</span>
+                                                <strong><span class="emoji" aria-hidden="true">{committees.get(choice.committee)?.committeeEmoji}</span> {choice.committee}</strong>
+                                                <div class="ranked-delegations">
+                                                    {#each choice.ids as id (id)}
+                                                        {const option = $derived(available.find(item => item.id === id))}
+                                                        <div><span class="emoji" aria-hidden="true">{option?.emoji}</span> {option?.name}</div>
+                                                    {/each}
+                                                </div>
                                             </li>
                                         {/each}
                                     </ol>
@@ -652,7 +656,8 @@
         width: 1.65rem; height: 1.65rem; border-radius: 50%; text-align: center;
         font-weight: 800; font-size: .85rem; line-height: 1.65rem;
     }
-    .preferences span { color: var(--form-muted); }
+    .ranked-delegations { display: grid; gap: .25rem; color: var(--form-muted); }
+    .ranked-delegations div { display: flex; gap: .55rem; }
     .registration-progress {
         list-style: none; margin: 0 0 1.75rem; padding: .3rem;
         display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .25rem;
@@ -678,7 +683,7 @@
     @media (max-width: 560px) {
         .step-count { display: block; font-weight: 700; color: var(--brand-indigo); margin-bottom: .5rem; }
         .preferences li { grid-template-columns: auto 1fr; }
-        .preferences span { grid-column: 2; }
+        .ranked-delegations { grid-column: 2; margin-top: .35rem; }
         .registration-progress { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .registration-progress li, .registration-progress li button { justify-content: start; padding-inline: .35rem; min-height: 44px; text-align: left; }
     }

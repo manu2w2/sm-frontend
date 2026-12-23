@@ -1,4 +1,7 @@
-export type Option = { id: string; name: string; committee: string; type: string };
+export type Option = {
+    id: string; name: string; abbreviation: string; emoji: string; type: string;
+    committee: string; committeeName: string; committeeEmoji: string;
+};
 export type RegistrationStatus = { open: false } | {
     open: true; edition: string; startsOn: string; amount: number | null; instructions: string; clabe?: string | null;
     financeEmail: string; rulesUrl?: string | null; privacyUrl: string; rulesVersion: string;
@@ -18,6 +21,16 @@ export async function delegationRequest(path: string, init?: RequestInit) {
     const result = await response.json();
     if (!response.ok) throw new Error(result.error ?? "unavailable");
     return result;
+}
+
+export async function delegationStatus(people: number): Promise<RegistrationStatus> {
+    const status: RegistrationStatus = await delegationRequest("status?people=" + people);
+    const required = ["id", "committee", "committeeName", "committeeEmoji", "name", "abbreviation", "emoji"] as const;
+    if (status.open && (!Array.isArray(status.options) || status.options.some(option =>
+        required.some(key => typeof option?.[key] !== "string" || !option[key].trim())))) {
+        throw new Error("unavailable");
+    }
+    return status;
 }
 
 export const fields = [

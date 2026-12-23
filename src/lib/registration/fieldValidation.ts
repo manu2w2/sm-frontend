@@ -19,6 +19,7 @@ function cleanIdentifier(event: Event) {
 }
 
 function cleanText(field: Field) {
+    if (field.hasAttribute("data-selection")) return;
     if (field.type !== "text" && field.type !== "textarea") return;
     const clean = field.type === "textarea" ? field.value.trim() : field.value.trim().replace(/\s+/g, " ");
     if (clean !== field.value) {
@@ -40,6 +41,7 @@ export function showServerError(input: HTMLInputElement, message: string) {
 }
 
 function fieldError(field: Field) {
+    if (field.hasAttribute("data-selection")) return field.dataset.selection ? "" : "Selecciona una opción.";
     const value = field.value.trim();
     if (field instanceof HTMLInputElement) {
         const rejection = serverErrors.get(field);
@@ -63,9 +65,10 @@ function fieldError(field: Field) {
 }
 
 export function showFieldError(field: Field, message = fieldError(field)) {
-    const container = field.closest(".phone-field, label");
+    const container = field.closest(".phone-field, .search-select, label");
     if (!container) return;
     let feedback = container.querySelector(".field-error");
+    const descriptions = new Set(field.getAttribute("aria-describedby")?.split(" "));
     if (message) {
         if (!feedback) {
             feedback = document.createElement("span");
@@ -75,13 +78,17 @@ export function showFieldError(field: Field, message = fieldError(field)) {
             container.append(feedback);
         }
         if (feedback.textContent !== message) feedback.textContent = message;
-        field.setAttribute("aria-describedby", feedback.id);
+        descriptions.add(feedback.id);
         field.setAttribute("aria-invalid", "true");
     } else {
-        feedback?.remove();
-        field.removeAttribute("aria-describedby");
+        if (feedback) {
+            descriptions.delete(feedback.id);
+            feedback.remove();
+        }
         field.removeAttribute("aria-invalid");
     }
+    if (descriptions.size) field.setAttribute("aria-describedby", [...descriptions].join(" "));
+    else field.removeAttribute("aria-describedby");
     field.toggleAttribute("data-valid", !message && !!field.value.trim() && !field.hasAttribute("data-code"));
 }
 
@@ -103,6 +110,7 @@ function feedback(event: Event) {
             return;
         }
     }
+    if (event.type === "input" && field.hasAttribute("data-selection")) return;
     if (event.type === "input" && !field.hasAttribute("aria-invalid")) {
         field.removeAttribute("data-valid");
         return;
@@ -117,7 +125,7 @@ export function focusField(field: HTMLElement) {
     const details = field.closest("details");
     if (details) details.open = true;
     field.focus({ preventScroll: true });
-    (field.closest(".phone-field, label") ?? field).scrollIntoView({ block: "start" });
+    (field.closest(".phone-field, .search-select, label") ?? field).scrollIntoView({ block: "start" });
 }
 
 export function validateForm(form: HTMLFormElement) {
