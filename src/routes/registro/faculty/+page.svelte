@@ -1,12 +1,20 @@
 <script lang="ts">
     import { onMount, tick } from "svelte";
+    import type { Iso2 } from "intl-tel-input";
     import { facultyStatus, submitFaculty, type FacultyStatus } from "#lib/registration/faculty.ts";
+    import RegistrationReceipt, { fileDescription } from "#lib/components/RegistrationReceipt.svelte";
+    import RegistrationConsent from "#lib/components/RegistrationConsent.svelte";
+    import RegistrationFolio from "#lib/components/RegistrationFolio.svelte";
+    import { formatPhone } from "#lib/actions/intlPhone.ts";
+    import RegistrationPhone from "#lib/components/RegistrationPhone.svelte";
+    import { fieldValidation, focusField, showServerError, validateForm } from "#lib/registration/fieldValidation.ts";
+    import RegistrationPrivacy from "#lib/components/RegistrationPrivacy.svelte";
     import RegistrationPage from "#lib/components/RegistrationPage.svelte";
 
     const fields = [
-        ["firstName", "Nombres", "text", "given-name"], ["lastName", "Apellidos", "text", "family-name"],
-        ["email", "Correo electrónico", "email", "email"], ["phone", "Teléfono con lada", "tel", "tel"],
-        ["institution", "Institución u organización", "text", "organization"], ["position", "Cargo", "text", "organization-title"]
+        ["firstName", "Nombre(s)", "text", "given-name"], ["lastName", "Apellido(s)", "text", "family-name"],
+        ["email", "Correo electrónico", "email", "email", "ejemplo@dominio.com"], ["phone", "Número de celular", "tel", "tel"],
+        ["institution", "Nombre completo de la institución o agrupación", "text", "organization", "Ejemplo: Escuela Modelo"], ["position", "Cargo", "text", "organization-title"]
     ] as const;
     const money = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
     const messages: Record<string, string> = {
@@ -14,7 +22,7 @@
         invalid_receipt: "Selecciona un PDF, JPG, PNG o WEBP válido de hasta 10 MB.",
         invalid_roster: "Completa el nombre de cada integrante.",
         invalid_contact: "Revisa los datos de contacto.",
-        invalid_submission: "Revisa los datos y la aceptación del aviso de privacidad.",
+        invalid_submission: "Revisa los datos y la aceptación del reglamento antes de volver a enviar la solicitud.",
         rate_limited: "Espera un minuto antes de volver a enviar.",
         too_large: "El envío supera el tamaño permitido. Revisa el archivo adjunto.",
         key_conflict: "Ya se recibió un envío con esta referencia. Verifica el acuse en tu correo antes de iniciar otro trámite."
@@ -23,15 +31,17 @@
     let loadFailed = $state(false);
     let kind = $state<"initial" | "expansion">("initial");
     let contact = $state<Record<string, string>>(Object.fromEntries(fields.map(([key]) => [key, ""])));
+    let phoneCountry = $state<Iso2>();
     let folio = $state("");
-    let roster = $state(["", "", "", ""]);
-    let receipt = $state<File>();
-    let privacy = $state(false);
+    let roster = $state(Array.from({ length: 4 }, () => ({ name: "" })));
+    let receiptFiles = $state<FileList>();
+    let receiptRevision = $state(0);
+    const receipt = $derived(receiptFiles?.[0]);
+    let accepted = $state(false);
     let reviewing = $state(false);
     let sending = $state(false);
     let uncertain = $state(false);
     let error = $state("");
-    let badField = $state("");
     let received = $state("");
     let heading = $state<HTMLElement>();
     let errorBox = $state<HTMLElement>();
@@ -46,49 +56,65 @@
     }
     onMount(() => { void load(); });
 
-    function changeKind(next: "initial" | "expansion") {
+    function clearReceipt() {
+        receiptFiles = undefined;
+        receiptRevision++;
+    }
+
+    function changeKind(event: MouseEvent, next: "initial" | "expansion") {
         if (next === kind) return;
+        const hasData = (kind === "initial" ? Object.values(contact).some(value => value.trim()) : folio.trim())
+            || roster.some(member => member.name.trim()) || receipt || accepted;
+        if (hasData && !window.confirm("Al cambiar de trámite se reiniciará la lista de integrantes y se quitará el comprobante. ¿Quieres continuar?")) {
+            event.preventDefault();
+            return;
+        }
         kind = next;
-        roster = Array(next === "initial" ? 4 : 1).fill("");
-        error = badField = "";
-        privacy = false;
-        receipt = undefined;
+        roster = Array.from({ length: next === "initial" ? 4 : 1 }, () => ({ name: "" }));
+        error = "";
+        accepted = false;
+        clearReceipt();
         key = "";
     }
 
-    async function showError(message: string, field = "") {
-        error = message;
-        badField = field;
+    async function removeMember(index: number) {
+        const name = roster[index].name.trim();
+        if (!window.confirm(`¿Quieres quitar a ${name || "la persona #" + (index + 1)} de la lista de integrantes?`)) return;
+        roster.splice(index, 1);
         await tick();
-        if (field) document.getElementById(field)?.focus();
-        else errorBox?.focus();
-    }
-    async function focusHeading() { await tick(); heading?.focus(); }
-
-    function checkFile(file?: File) {
-        if (!file || file.size === 0 || file.size > 10_000_000 ||
-            !/\.(pdf|jpe?g|png|webp)$/i.test(file.name)) return messages.invalid_receipt;
-        return "";
+        document.getElementById("member-" + Math.min(index, roster.length - 1))?.focus();
     }
 
-    async function review() {
-        error = badField = "";
-        if (kind === "initial") {
-            for (const [id, title] of fields) {
-                if (!contact[id]?.trim()) return showError("Completa el campo " + title + ".", id);
-            }
-            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email.trim())) return showError("Introduce un correo válido.", "email");
-            if (!/^[+\d().\s-]+$/.test(contact.phone) || !/^\d{7,15}$/.test(contact.phone.replace(/\D/g, ""))) {
-                return showError("Introduce un teléfono de 7 a 15 dígitos, con lada.", "phone");
-            }
-        } else if (!/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(folio.trim())) {
-            return showError(messages.invalid_folio, "folio");
+    async function showError(message: string, field = "") {
+        await tick();
+        const input = field && document.getElementById(field);
+        if (input instanceof HTMLInputElement && !reviewing) {
+            showServerError(input, message);
+            focusField(input);
+            return;
         }
-        const missing = roster.findIndex(name => !name.trim());
-        if (missing !== -1) return showError(messages.invalid_roster, "member-" + missing);
-        const fileError = checkFile(receipt);
-        if (fileError) return showError(fileError, "receipt");
-        if (!privacy) return showError("Acepta el aviso de privacidad para continuar.", "privacy");
+        error = message;
+        await tick();
+        if (errorBox) focusField(errorBox);
+    }
+    async function focusHeading() {
+        await tick();
+        if (heading) focusField(heading);
+    }
+
+    async function edit(field: string) {
+        if (sending || uncertain) return;
+        reviewing = false;
+        accepted = false;
+        error = "";
+        await tick();
+        const input = document.getElementById(field);
+        if (input) focusField(input);
+    }
+
+    async function review(form: HTMLFormElement) {
+        error = "";
+        if (!validateForm(form)) return;
         reviewing = true;
         await focusHeading();
     }
@@ -96,7 +122,7 @@
     async function submit() {
         if (!status?.open || !receipt || sending) return;
         sending = true;
-        error = badField = "";
+        error = "";
         const storageKey = "faculty-intake/" + status.edition + "/" + kind;
         try {
             if (!key) {
@@ -105,7 +131,7 @@
             }
             try { sessionStorage.setItem(storageKey, key); } catch { /* El reintento en esta página conserva la clave. */ }
             const result = await submitFaculty({
-                kind, edition: status.edition, roster, privacy, privacyVersion: status.privacyVersion,
+                kind, edition: status.edition, roster: roster.map(member => member.name), consent: accepted,
                 unitAmount: status.unitAmount, ...(kind === "initial" ? { contact } : { folio: folio.trim() })
             }, receipt, key);
             if (result.folio) {
@@ -114,15 +140,22 @@
                 await focusHeading();
             } else if (result.error === "review_changed" && result.status) {
                 uncertain = reviewing = false;
-                privacy = false;
-                status = result.status;
-                await showError("Cambió la configuración. Revisa la tarifa, el total y el aviso antes de continuar.");
+                accepted = false;
+                const next = result.status;
+                const paymentChanged = next.open && (status.unitAmount !== next.unitAmount ||
+                    (status.clabe ?? "") !== (next.clabe ?? "") || status.instructions !== next.instructions);
+                status = next;
+                if (paymentChanged) clearReceipt();
+                await showError(paymentChanged
+                    ? "Los datos de pago cambiaron. Verifica el importe y la cuenta de destino antes de volver a adjuntar tu comprobante."
+                    : "Cambió la configuración. Revisa la tarifa, el total y el reglamento antes de continuar.");
             } else if (result.error === "closed") {
                 status = { open: false };
                 await focusHeading();
             } else if (result.error && messages[result.error]) {
                 uncertain = result.error === "key_conflict";
                 reviewing = uncertain || result.error === "rate_limited";
+                if (!reviewing) accepted = false;
                 const field = result.field || ({ invalid_folio: "folio", invalid_receipt: "receipt" } as Record<string,string>)[result.error];
                 await showError(messages[result.error], field);
             } else throw new Error("unavailable");
@@ -133,98 +166,119 @@
     }
 </script>
 
-<RegistrationPage title="Registro de faculty">
+<RegistrationPage title="Registro de faculty" active={!!status?.open && !received}>
     {#if loadFailed}
-        <h2 class="message problem">No pudimos consultar la convocatoria</h2>
+        <p class="message problem" role="alert">No pudimos consultar la convocatoria. Vuelve a intentarlo.</p>
         <button type="button" onclick={load}>Volver a intentar</button>
     {:else if !status}
-        <p role="status">Consultando la convocatoria…</p>
+        <p role="status"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Consultando la convocatoria…</p>
     {:else if received}
-        <h2 tabindex="-1" bind:this={heading}>Solicitud recibida</h2>
-        <p>Conserva tu folio de faculty para consultas y ampliaciones.</p>
-        <p class="folio"><strong>{received}</strong></p>
-        <p>El pago está en revisión. Enviaremos el acuse al correo registrado en el alta. Tras la aprobación del pago, cada integrante deberá completar su registro de delegaciones.</p>
-        <a href="/registro/">Volver a las convocatorias</a>
+        <h2 class="thanks" tabindex="-1" bind:this={heading}>
+            ¡Muchas gracias{kind === "initial" ? ", " + contact.firstName.trim() : ""}!
+        </h2>
+        <p>Recibimos tu solicitud y estamos revisando el pago.</p>
+        <RegistrationFolio folio={received} faculty />
+        <p>Te invitamos a estar pendiente de tu correo. Enviaremos el acuse a {#if kind === "initial"}<strong>{contact.email}</strong>{:else}la dirección registrada en el alta{/if}.</p>
+        <p>Cuando se apruebe el pago, cada integrante deberá completar su registro de delegaciones.</p>
+        <a class="home" href="/">Volver al inicio</a>
     {:else if !status.open}
         <h2 tabindex="-1" bind:this={heading}>Registro de faculty cerrado</h2>
         <p>La recepción de altas y ampliaciones está cerrada.</p>
         <a href="/registro/">Volver a las convocatorias</a>
     {:else}
-        <h2 tabindex="-1" bind:this={heading}>{reviewing ? "Revisar solicitud" : "Delegación oficial"}</h2>
-        {#if error && !badField}<p role="alert" class="message problem" tabindex="-1" bind:this={errorBox}>{error}</p>{/if}
-        {#snippet fieldError(id: string)}
-            {#if badField === id}<span class="field-error" id="field-error" role="alert">{error}</span>{/if}
-        {/snippet}
-        <form hidden={reviewing} novalidate onsubmit={(event) => { event.preventDefault(); void review(); }}>
+        {#if reviewing}<h2 tabindex="-1" bind:this={heading}>Revisar solicitud</h2>{/if}
+        {#if error}<p role="alert" class="message problem" tabindex="-1" bind:this={errorBox}>{error}</p>{/if}
+        <form hidden={reviewing} novalidate {...fieldValidation} onsubmit={(event) => { event.preventDefault(); void review(event.currentTarget); }}>
+            <p class="intro">Los campos con asterisco (*) son obligatorios.</p>
             <fieldset class="form-card">
                 <legend>¿Qué trámite vas a realizar?</legend>
+                <p>Una delegación oficial es un grupo que representa a una agrupación y tiene a una persona que lo asesora, el cual recibe el nombre de Faculty Advisor.</p>
                 <div class="choices">
-                    <label><input type="radio" name="kind" checked={kind === "initial"} onchange={() => changeKind("initial")} /> Registrar una delegación</label>
-                    <label><input type="radio" name="kind" checked={kind === "expansion"} onchange={() => changeKind("expansion")} /> Ampliar una delegación</label>
+                    <label><input type="radio" required name="kind" checked={kind === "initial"} onclick={event => changeKind(event, "initial")} /> Registrar una delegación oficial</label>
+                    <label><input type="radio" required name="kind" checked={kind === "expansion"} onclick={event => changeKind(event, "expansion")} /> Ampliar una delegación oficial</label>
                 </div>
             </fieldset>
             {#if kind === "initial"}
                 <fieldset class="form-card"><legend>Datos del faculty</legend>
-                    <div class="grid">{#each fields as [id, title, type, autocomplete] (id)}
-                        <label>{title}<input {id} {type} {autocomplete} maxlength="254" required bind:value={contact[id]}
-                            aria-invalid={badField === id} aria-describedby={badField === id ? "field-error" : undefined} />
-                            {@render fieldError(id)}</label>
+                    <div class="grid">{#each fields as [id, title, type, autocomplete, placeholder] (id)}
+                        {#if id === "institution"}<hr />{/if}
+                        {#if type === "tel"}
+                            <RegistrationPhone {id} label={title} bind:value={contact[id]} bind:country={phoneCountry} />
+                        {:else}
+                            <label class={{ wide: id === "institution" || id === "position" }}>{title}
+                                <input {id} {type} {autocomplete} {placeholder} maxlength="254" required bind:value={contact[id]} />
+                            </label>
+                        {/if}
                     {/each}</div>
                 </fieldset>
             {:else}
                 <div class="form-card">
-                    <label>Folio de faculty<input id="folio" bind:value={folio} required autocomplete="off" spellcheck="false"
-                        aria-invalid={badField === "folio"} aria-describedby={badField === "folio" ? "field-error" : undefined} />
-                        {@render fieldError("folio")}</label>
+                    <label>Folio de faculty
+                        <small>Copia el folio del acuse que recibiste al registrar la delegación.</small>
+                        <input id="folio" bind:value={folio} required autocomplete="off" spellcheck="false" /></label>
                 </div>
             {/if}
             <fieldset class="form-card"><legend>{kind === "initial" ? "Integrantes previstos" : "Integrantes adicionales"}</legend>
-                <p>{kind === "initial" ? "Incluye al menos cuatro personas." : "Incluye únicamente a las personas que deseas añadir."}</p>
-                {#each roster as _, i (i)}
+                <p>{kind === "initial" ? "Mínimo 4 personas." : "Incluye únicamente a las personas que deseas añadir."}</p>
+                {#each roster as member, i (member)}
                     <div class="member">
-                        <label>Nombre completo · Integrante {i + 1}<input id={"member-" + i} bind:value={roster[i]}
-                            maxlength="254" required aria-invalid={badField === "member-" + i}
-                            aria-describedby={badField === "member-" + i ? "field-error" : undefined} />
-                            {@render fieldError("member-" + i)}</label>
+                        <label>Nombre completo - Integrante {i + 1}<input id={"member-" + i} autocomplete={`section-member${i} name`} bind:value={member.name}
+                            maxlength="254" required /></label>
                         {#if roster.length > minimum}
                             <button class="secondary" type="button" aria-label={"Quitar integrante " + (i + 1)}
-                                onclick={async () => { roster.splice(i, 1); await tick(); document.getElementById("member-" + Math.min(i, roster.length - 1))?.focus(); }}>Quitar</button>
+                                onclick={() => removeMember(i)}>Quitar</button>
                         {/if}
                     </div>
                 {/each}
-                <button class="secondary" type="button" onclick={async () => { roster.push(""); await tick(); document.getElementById("member-" + (roster.length - 1))?.focus(); }}>Añadir integrante</button>
+                <button class="secondary" type="button" onclick={async () => { roster.push({ name: "" }); await tick(); document.getElementById("member-" + (roster.length - 1))?.focus(); }}>Añadir integrante</button>
             </fieldset>
             <fieldset class="form-card"><legend>{kind === "initial" ? "Pago colectivo" : "Pago complementario"}</legend>
                 <div class="amount"><span>{roster.length} × {money.format(status.unitAmount / 100)} por persona</span><strong>{total} MXN</strong></div>
-                <p class="instructions">{status.instructions}</p>
-                {#key kind}<label>Comprobante de pago <small>PDF, JPG, PNG o WEBP de hasta 10 MB</small>
-                    <input id="receipt" type="file" required accept=".pdf,.jpg,.jpeg,.png,.webp"
-                        onchange={e => { receipt = e.currentTarget.files?.[0]; }}
-                        aria-invalid={badField === "receipt"} aria-describedby={badField === "receipt" ? "field-error" : undefined} />
-                    {@render fieldError("receipt")}</label>{/key}
+                {#key receiptRevision}<RegistrationReceipt instructions={status.instructions} clabe={status.clabe} bind:files={receiptFiles} />{/key}
             </fieldset>
-            <label class="consent"><input id="privacy" type="checkbox" bind:checked={privacy} required
-                aria-invalid={badField === "privacy"} aria-describedby={badField === "privacy" ? "field-error" : undefined} />
-                Acepto el <a href={status.privacyUrl} target="_blank" rel="noreferrer">aviso de privacidad</a>.</label>
-            {@render fieldError("privacy")}
+            {#key kind}<RegistrationConsent bind:accepted rulesUrl={status.facultyRulesUrl} />{/key}
             <div class="actions"><button type="submit">Revisar solicitud</button></div>
         </form>
+        {#snippet section(title: string, field: string)}
+            <div class="review-heading">
+                <h3>{title}</h3>
+                {#if !uncertain}
+                    <button class="edit" type="button" disabled={sending} aria-label={"Editar " + title} onclick={() => edit(field)}>Editar</button>
+                {/if}
+            </div>
+        {/snippet}
         {#if reviewing}
-            <div class="form-card">
-                <h3>{kind === "initial" ? "Alta de delegación oficial" : "Ampliación de delegación oficial"}</h3>
-                {#if kind === "initial"}<dl class="grid">{#each fields as [id, title] (id)}
-                    <div><dt>{title}</dt><dd>{contact[id]}</dd></div>
-                {/each}</dl>{:else}<p>Folio de faculty <strong>{folio}</strong></p>{/if}
-                <h3>Integrantes ({roster.length})</h3>
-                <ol>{#each roster as name, i (i)}<li>{name}</li>{/each}</ol>
+            <div class="form-card review">
+                {#if kind === "initial"}
+                    {@render section("Alta de delegación oficial", "firstName")}
+                {:else}
+                    {@render section("Ampliación de delegación oficial", "folio")}
+                {/if}
+                {#if kind === "initial"}
+                    <details open>
+                        <summary>Datos del faculty</summary>
+                        <dl class="grid">
+                            {#each fields as [id, title] (id)}
+                                <div><dt>{title}</dt><dd>{id === "phone" ? formatPhone(contact[id]) : contact[id]}</dd></div>
+                            {/each}
+                        </dl>
+                    </details>
+                {:else}<p>Folio de faculty <strong>{folio}</strong></p>{/if}
+                <hr />
+                {@render section(`Integrantes (${roster.length})`, "member-0")}
+                <ol>{#each roster as member (member)}<li>{member.name}</li>{/each}</ol>
+                <hr />
+                {@render section("Pago", "receipt")}
                 <div class="amount"><span>{roster.length} × {money.format(status.unitAmount / 100)}</span><strong>{total} MXN</strong></div>
-                <p>Comprobante · {receipt?.name}</p>
+                <p><strong>Comprobante</strong> {receipt ? fileDescription(receipt) : ""}</p>
             </div>
             <div class="actions">
-                {#if !uncertain}<button class="secondary" disabled={sending} onclick={() => { reviewing = false; error = ""; void focusHeading(); }}>Editar solicitud</button>{/if}
-                <button disabled={sending} onclick={submit}>{sending ? "Enviando…" : uncertain ? "Reintentar envío" : "Enviar solicitud"}</button>
+                <button disabled={sending} aria-busy={sending} onclick={submit}>
+                    {#if sending}<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Enviando…{:else}{uncertain ? "Reintentar envío" : "Enviar solicitud"}{/if}
+                </button>
             </div>
         {/if}
+        <RegistrationPrivacy privacyUrl={status.privacyUrl} faculty />
     {/if}
 </RegistrationPage>
 
@@ -232,10 +286,9 @@
     .choices { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; }
     .member { display: flex; align-items: end; gap: .6rem; margin-bottom: .75rem; }
     .member label { flex: 1; min-width: 0; }
-    .amount {
-        display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem;
-        padding: 1rem; border-left: .25rem solid var(--brand-yellow); background: var(--form-paper);
+    @media (max-width: 620px) {
+        .choices label { display: flex; align-items: center; min-height: 44px; }
+        .member { flex-wrap: wrap; }
+        .member label { flex-basis: 13rem; }
     }
-    .amount strong { font-size: 1.25rem; }
-    .instructions { margin-block: 1rem; }
 </style>

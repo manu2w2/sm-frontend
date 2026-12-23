@@ -12,15 +12,15 @@
 
 <section class="privacy">
     <header>
-        <span class="eyebrow">SMMUN · ValladolidMUN</span>
+        <span class="eyebrow">SMMUN</span>
         <h1>Aviso de privacidad integral</h1>
-        <p>Aviso de privacidad de los registros realizados en smmun.com, incluido ValladolidMUN 2026: El derecho a imaginar.</p>
-        <span class="updated">Versión del 28 de septiembre de 2026</span>
+        <p>Este aviso se aplica a los registros de SMMUN realizados en smmun.com.</p>
+        <span class="updated">Versión del {new Intl.DateTimeFormat("es-MX", { dateStyle: "long", timeZone: "UTC" }).format(new Date(privacidad.version))}</span>
     </header>
     <article>
         <section data-nosnippet>
             <h2>Quién trata tus datos</h2>
-            <p>{privacidad.responsable}, como responsable del tratamiento de los datos de registro del equipo independiente de SMMUN y ValladolidMUN, utiliza los datos para organizar los eventos y atender las solicitudes relacionadas con tu inscripción.</p>
+            <p>{privacidad.responsable} es responsable del tratamiento de tus datos de registro y los utiliza para organizar el SMMUN y atender las solicitudes relacionadas con tu inscripción.</p>
             <p>Domicilio para oír y recibir notificaciones: {privacidad.domicilio}.</p>
             <p>Contacto: <a href={`mailto:${privacidad.correo}`}>{privacidad.correo}</a>.</p>
         </section>
@@ -71,7 +71,7 @@
             <h2>Cambios a este aviso</h2>
             <p>Las actualizaciones se publicarán en esta página con su nueva fecha o versión. Si se propone un uso que requiera un consentimiento adicional, se solicitará antes de realizarlo.</p>
         </section>
-        <a class="back" href="/registro/valladolidmun/">Volver al registro →</a>
+        <a class="back" href="/registro/">Volver al registro →</a>
     </article>
 </section>
 

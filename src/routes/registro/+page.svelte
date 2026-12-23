@@ -24,9 +24,9 @@
         {
             title: "Convocatoria de faculty",
             image: "/assets/img/registro-faculty.webp",
-            alt: "Faculty advisors de SMMUN",
+            alt: "Faculty Advisors de SMMUN",
             color: "#00608a",
-            text: "Una Delegación Oficial es un grupo de participantes que representa a una misma institución dentro del SMMUN y cuenta con el acompañamiento de una persona Faculty Advisor, responsable de orientar, apoyar y dar seguimiento a sus delegaciones durante el Modelo.",
+            text: "Una delegación oficial es un grupo de participantes que representa a una misma institución dentro del SMMUN y cuenta con el acompañamiento de una persona Faculty Advisor, responsable de orientar, apoyar y dar seguimiento a sus delegaciones durante el Modelo.",
             callout: "¿Quieres representar a tu institución? Este es el primer paso."
         },
         {
@@ -77,6 +77,7 @@
 
 <style>
     .delegation-link {
+        margin-top: 2rem;
         display: inline-flex;
         min-height: 3.5rem;
         max-width: 100%;

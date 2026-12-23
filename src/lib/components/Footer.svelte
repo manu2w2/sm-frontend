@@ -11,7 +11,7 @@
             <img src="/assets/img/logos/principal.svg" alt="Logo del SMMUN" />
             <div>
                 <p>Modelo de Naciones Unidas<br />del Sureste Mexicano</p>
-                <span>{registroConfig.edicion} · <em>{registroConfig.lema}</em></span>
+                <span>{registroConfig.edicion} - <em>{registroConfig.lema}</em></span>
             </div>
         </div>
 

@@ -1,5 +1,6 @@
 export type FacultyStatus = { open: false } | {
-    open: true; edition: string; unitAmount: number; instructions: string; privacyUrl: string; privacyVersion: string
+    open: true; edition: string; unitAmount: number; instructions: string; clabe?: string | null;
+    facultyRulesUrl?: string | null; privacyUrl: string;
 };
 
 const api = import.meta.env.VITE_ENABLE_REGISTRATION === "true"

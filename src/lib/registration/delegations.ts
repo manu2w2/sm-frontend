@@ -1,8 +1,8 @@
 export type Option = { id: string; name: string; committee: string; type: string };
 export type RegistrationStatus = { open: false } | {
-    open: true; edition: string; startsOn: string; amount: number | null; instructions: string;
-    financeEmail: string; rulesUrl: string; privacyUrl: string; rulesVersion: string; privacyVersion: string;
-    consentVersion: string; medicalConsent: string; guardianConsent: string; hasCapacity: boolean; options: Option[];
+    open: true; edition: string; startsOn: string; amount: number | null; instructions: string; clabe?: string | null;
+    financeEmail: string; rulesUrl?: string | null; privacyUrl: string; rulesVersion: string;
+    consentVersion: string; hasCapacity: boolean; options: Option[];
 };
 
 const api = import.meta.env.VITE_ENABLE_REGISTRATION === "true"
@@ -21,13 +21,13 @@ export async function delegationRequest(path: string, init?: RequestInit) {
 }
 
 export const fields = [
-    ["firstName", "Nombres", "text"], ["lastName", "Apellidos", "text"],
+    ["firstName", "Nombre(s)", "text", "given-name"], ["lastName", "Apellido(s)", "text", "family-name"],
     ["birthDate", "Fecha de nacimiento", "date"], ["email", "Correo electrónico", "email"],
-    ["phone", "Teléfono", "tel"], ["school", "Institución educativa", "text"],
-    ["level", "Nivel educativo", "select"],
-    ["emergencyName", "Nombre del contacto de emergencia", "text"], ["emergencyRelation", "Parentesco o relación", "text"],
-    ["emergencyPhone", "Teléfono de emergencia", "tel"], ["accessibility", "Necesidades de accesibilidad", "textarea"],
-    ["allergies", "Alergias y restricciones alimentarias", "textarea"], ["medical", "Información médica relevante", "textarea"]
+    ["phone", "Número de celular", "tel"], ["school", "Nombre completo de tu escuela de procedencia", "text", "organization"],
+    ["level", "Escolaridad", "select"],
+    ["emergencyName", "En caso de emergencia, ¿a quién podemos contactar?", "text", "name"], ["emergencyRelation", "Parentesco", "text"],
+    ["emergencyPhone", "Celular", "tel"],
+    ["specificNeeds", "¿Tienes alguna necesidad específica que debamos conocer?", "textarea"]
 ] as const;
 export const levels = ["Secundaria", "Preparatoria/bachillerato", "Técnico superior universitario",
     "Universidad/licenciatura", "Maestría", "Doctorado", "Otro equivalente"];

@@ -5,6 +5,7 @@
 
     let { home = false }: { home?: boolean } = $props();
 
+    let menuButton: HTMLButtonElement;
     let menuOpen = $state(false);
     let scrolled = $state(false);
 
@@ -35,17 +36,21 @@
     }
 
     function handleKeydown(event: KeyboardEvent) {
-        if (event.key === "Escape") {
+        if (menuOpen && event.key === "Escape") {
             closeMenu();
+            menuButton.focus();
         }
     }
 </script>
 
 <svelte:window onkeydown={handleKeydown} />
 
-<nav class={{ home, scrolled, "menu-open": menuOpen }} aria-label="Navegación principal">
+<nav class={{ home, scrolled, "menu-open": menuOpen }} aria-label="Navegación principal"
+    onfocusout={event => {
+        if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) closeMenu();
+    }}>
     <div class="nav-inner">
-        <a class="brand" href="/" aria-label={`${registroConfig.edicion}, inicio`} onclick={closeMenu}>
+        <a class="brand" href="/" onfocus={closeMenu} aria-label={`${registroConfig.edicion}, inicio`} onclick={closeMenu}>
             <img src="/assets/img/logos/principal.svg" alt="" />
             <span>
                 <strong>{registroConfig.edicion}</strong>
@@ -63,6 +68,7 @@
         </div>
 
         <button
+            bind:this={menuButton}
             class={["hamburger", { active: menuOpen }]}
             type="button"
             aria-label={menuOpen ? "Cerrar menú" : "Abrir menú"}
@@ -103,6 +109,11 @@
 </nav>
 
 <style>
+    nav :is(a, button):focus-visible {
+        outline: 3px solid #fdca40;
+        outline-offset: 3px;
+    }
+
     nav {
         position: fixed;
         inset: 0 0 auto;

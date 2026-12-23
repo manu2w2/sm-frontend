@@ -44,6 +44,9 @@
     <meta name="twitter:image:alt" content={nombreEdicion}>
 </svelte:head>
 
+{#if page.route.id === "/registro/delegaciones" || page.route.id === "/registro/faculty"}
+    <a class="skip-registration" href="#registro">Saltar al registro</a>
+{/if}
 <Navbar home={isHome} />
 
 <main class={[pageName, { "with-nav": !isHome }]}>
@@ -64,6 +67,25 @@
 <Footer />
 
 <style>
+    .skip-registration {
+        position: fixed;
+        z-index: 51;
+        top: .75rem;
+        left: .75rem;
+        padding: .7rem 1rem;
+        background: #fdca40;
+        color: #190f5b;
+        border-radius: .5rem;
+        font-weight: 700;
+        transform: translateY(-150%);
+    }
+
+    .skip-registration:focus {
+        transform: none;
+        outline: 3px solid white;
+        outline-offset: 3px;
+    }
+
     main {
         min-height: 70vh;
         overflow: hidden;

@@ -1,60 +1,58 @@
-import type { Action } from "svelte/action";
-import intlTelInput from "intl-tel-input";
+import intlTelInput, { type Iso2 } from "intl-tel-input";
 import { es } from "intl-tel-input/locale";
+import { showFieldError } from "#lib/registration/fieldValidation.ts";
+
+export function formatPhone(number: string) {
+    return intlTelInput.utils?.formatNumber(number, undefined, "INTERNATIONAL") || number;
+}
 
 // Acción para validar celulares con intl
-export const intlPhone: Action<HTMLInputElement> = (node, name) => {
+export function intlPhone(node: HTMLInputElement, country: Iso2 | undefined, onNumber: (number: string, country?: Iso2) => void) {
     // Inicializar intl
     const intl = intlTelInput(node, {
         loadUtils: () => import("intl-tel-input/utils"),
-        initialCountry: "mx",
+        initialCountry: country ?? "mx",
+        // El modo estricto puede recortar un número pegado según el país anterior.
+        strictMode: false,
+        customPlaceholder: (example, country) => country?.iso2 === "mx" ? "999 123 4567" : example,
         countryNameLocale: "es",
         uiTranslations: es,
-        hiddenInputs: function() {
-            return {
-                phone: node.dataset.name ?? node.name
-            };
-        }
+        hiddenInputs: null
     });
 
-    // Función para validar
+    let ready = false;
+    let loadingMessage = "Espera a que se cargue la validación del teléfono.";
     function validarCelular() {
-        node.value = node.value.replace(/[^\d\(\)\s\+\-]/gi, "");
-        let validity = intl.isValidNumber();
+        node.value = node.value.replace(/[^0-9() +.-]/g, "");
+        const valid = ready && intl.isValidNumber();
+        const message = ready ? "El número de celular no es válido." : loadingMessage;
+        node.setCustomValidity(!node.value || valid ? "" : message);
+        onNumber(valid ? intl.getNumber() : node.value, intl.getSelectedCountry()?.iso2);
+    }
 
-        if (validity === null || validity) {
-            node.setCustomValidity("");
-            node.classList.remove("is-invalid");
-        }
-        else if (node.value) {
-            node.setCustomValidity("El número de celular no es válido.");
-            node.classList.add("is-invalid");
-        }
-    };
+    function refreshPhone() {
+        if (!node.isConnected) return;
+        validarCelular();
+        // intl-tel-input emite otro evento input después de countrychange.
+        if (node.matches("[aria-invalid], [data-valid]")) queueMicrotask(() => showFieldError(node));
+    }
 
-    // Agregar como event handler y validar de una vez
     node.addEventListener("input", validarCelular);
+    node.addEventListener("countrychange", refreshPhone);
     validarCelular();
+    intl.promise.then(() => {
+        ready = true;
+        refreshPhone();
+    }, () => {
+        loadingMessage = "No se pudo validar el teléfono. Recarga la página.";
+        refreshPhone();
+    });
 
-    // Agregar estilos CSS con form-control focus-ring focus-ring-danger al search input
-    for (const el of node.parentElement!.getElementsByClassName("iti__search-input")) {
-        el.classList.add("form-control", "focus-ring", "focus-ring-danger");
-    }
-
-    // Agregar feedback cuando el celular no es válido
-    const invalidFeedbackCelular = document.createElement("div");
-    invalidFeedbackCelular.innerHTML = "El número de celular no es válido.";
-    invalidFeedbackCelular.classList.add("invalid-feedback");
-
-    for (const el of node.parentElement!.getElementsByClassName("iti__tel-input")) {
-        el.parentNode?.insertBefore(invalidFeedbackCelular, el.nextSibling);
-    }
-
-    // Destruir
     return {
         destroy() {
             node.removeEventListener("input", validarCelular);
+            node.removeEventListener("countrychange", refreshPhone);
             intl.destroy();
         }
     };
-};
+}
