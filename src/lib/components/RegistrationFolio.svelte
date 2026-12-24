@@ -1,8 +1,11 @@
 <script lang="ts">
     import RegistrationCopy from "./RegistrationCopy.svelte";
-    let { folio, faculty = false }: { folio: string; faculty?: boolean } = $props();
+    let { folio, faculty = false, waitlisted = false }: { folio: string; faculty?: boolean; waitlisted?: boolean } = $props();
 </script>
 
+{#if waitlisted}
+    <p class="message"><strong>Estás en la lista de espera.</strong> Te avisaremos por correo si se libera un lugar.</p>
+{/if}
 <div class="folio">
     <strong>{faculty ? "Folio de faculty" : "Folio de la solicitud"}</strong>
     <div class="copy-row">

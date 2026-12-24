@@ -6,6 +6,7 @@
     import "@fortawesome/fontawesome-free/css/all.min.css";
     import Footer from "#lib/components/Footer.svelte";
     import Navbar from "#lib/components/Navbar.svelte";
+    import { clearExpiredDrafts, draftPrefix } from "#lib/registration/drafts.ts";
     import { nombreEdicion } from "#lib/data/registro.ts";
 
     let { children } = $props();
@@ -17,9 +18,14 @@
     const socialImage = "https://smmun.com/assets/img/og_image.png";
 
     onMount(() => {
+        clearExpiredDrafts();
         prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     });
 </script>
+
+<svelte:window onstorage={event => {
+    if (event.key?.startsWith(draftPrefix) && event.oldValue === null && event.newValue) clearExpiredDrafts();
+}} />
 
 <svelte:head>
     <title>{page.data.title}</title>

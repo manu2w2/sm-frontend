@@ -5,6 +5,14 @@ import { isValidEmail, validateReceipt } from "./validation.ts";
 type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 let nextErrorId = 0;
 
+export function validDraftFields(data: Record<string, string>, keys: string[]) {
+    return !!data && Object.keys(data).length === keys.length && keys.every(key => typeof data[key] === "string");
+}
+
+export function validPhoneCountry(value: string) {
+    return intlTelInput.getAllCountries().some(country => country.iso2 === value);
+}
+
 function isField(target: EventTarget | null): target is Field {
     return target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement ||
         (target instanceof HTMLInputElement && !["radio", "hidden", "search"].includes(target.type));

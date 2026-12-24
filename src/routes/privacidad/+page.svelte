@@ -64,7 +64,14 @@
         </section>
         <section>
             <h2>Almacenamiento en tu navegador y servicios externos</h2>
-            <p>El formulario guarda un borrador en el almacenamiento de sesión de tu navegador para recuperar los datos al recargar y evitar duplicados en los reintentos. El borrador incluye los campos del formulario y tus preferencias, pero no el archivo del comprobante. Se elimina al confirmar el registro; en equipos compartidos, cierra la pestaña al terminar.</p>
+            <p>Si tu navegador lo permite, guardamos automáticamente un borrador en el almacenamiento local de este navegador. Incluye los datos que ingreses, como tus preferencias, códigos individuales, necesidades específicas o la lista de integrantes.</p>
+            <p>Puedes retomar o descartar el borrador desde otra pestaña del mismo navegador y perfil. Si el navegador no permite coordinar los cambios entre pestañas, guardamos el progreso solo en la sesión de la pestaña actual. En ese caso, mantén la pestaña abierta para conservarlo.</p>
+            <p>No guardamos el archivo del comprobante ni la aceptación del reglamento. Al retomar tu solicitud, tendrás que confirmar tus datos y, cuando corresponda, volver a validar los códigos y adjuntar el comprobante.</p>
+            <p>Al enviar tu solicitud, guardamos junto al borrador una referencia para consultar el estado del envío y recuperar el folio. Si no podemos guardar el borrador, intentamos conservar solo la referencia en la sesión de esta pestaña.</p>
+            <p>Mientras el envío esté pendiente, el borrador y la referencia pueden permanecer en el almacenamiento local aunque recargues la página, cierres la pestaña o salgas del navegador. Puedes usar «Borrar datos» para eliminar el borrador y conservar solo la referencia.</p>
+            <p>Cuando tu navegador recibe la confirmación, eliminamos el borrador y conservamos solo la referencia hasta mostrarte el folio. Si la solicitud se rechaza, eliminamos la referencia y puedes corregir el borrador si aún está guardado.</p>
+            <p>El borrador caduca después de 24 horas sin cambios. Al enviar la solicitud, comienza un plazo de 24 horas para el borrador y la referencia. Consultar el estado no prolonga ese plazo. Si no podemos eliminar los datos vencidos de inmediato, los eliminamos en la próxima visita en que el navegador lo permita.</p>
+            <p>Si compartes el equipo, descarta el borrador o usa «Borrar datos» antes de salir. Otras personas con acceso al mismo perfil del navegador podrán consultar el folio mientras se conserve la referencia.</p>
             <p>La página principal muestra contenido de Instagram mediante Behold. Al cargar contenido o servicios externos, sus proveedores pueden recibir información técnica, como tu dirección IP y datos del navegador. Sus prácticas se describen en sus propios avisos de privacidad.</p>
         </section>
         <section>

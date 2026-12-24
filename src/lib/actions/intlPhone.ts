@@ -22,17 +22,18 @@ export function intlPhone(node: HTMLInputElement, country: Iso2 | undefined, onN
 
     let ready = false;
     let loadingMessage = "Espera a que se cargue la validación del teléfono.";
-    function validarCelular() {
+    function validarCelular(event?: Event) {
         node.value = node.value.replace(/[^0-9() +.-]/g, "");
         const valid = ready && intl.isValidNumber();
         const message = ready ? "El número de celular no es válido." : loadingMessage;
         node.setCustomValidity(!node.value || valid ? "" : message);
-        onNumber(valid ? intl.getNumber() : node.value, intl.getSelectedCountry()?.iso2);
+        // Al montar, el widget muestra el formato nacional antes de cargar las utilidades.
+        if (event || valid) onNumber(valid ? intl.getNumber() : node.value, intl.getSelectedCountry()?.iso2);
     }
 
-    function refreshPhone() {
+    function refreshPhone(event?: Event) {
         if (!node.isConnected) return;
-        validarCelular();
+        validarCelular(event);
         // intl-tel-input emite otro evento input después de countrychange.
         if (node.matches("[aria-invalid], [data-valid]")) queueMicrotask(() => showFieldError(node));
     }

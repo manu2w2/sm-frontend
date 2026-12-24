@@ -1,9 +1,10 @@
 <script lang="ts">
     import { onMount, tick } from "svelte";
-    import type { Iso2 } from "intl-tel-input";
+    import intlTelInput, { type Iso2 } from "intl-tel-input";
     import { registroConfig } from "#lib/data/registro.ts";
-    import { delegationRequest, delegationStatus, fields, levels, todayInMexico, yearsEarlier } from "#lib/registration/delegations.ts";
+    import { delegationApi, delegationRequest, delegationStatus, fields, levels, todayInMexico, yearsEarlier } from "#lib/registration/delegations.ts";
     import type { RegistrationStatus } from "#lib/registration/delegations.ts";
+    import { validConfirmation } from "#lib/registration/submission.ts";
     import SearchSelect from "#lib/components/SearchSelect.svelte";
     import { committeeOption, delegationOption } from "#lib/registration/preferenceOptions.ts";
     import RegistrationReceipt from "#lib/components/RegistrationReceipt.svelte";
@@ -11,8 +12,8 @@
     import RegistrationFolio from "#lib/components/RegistrationFolio.svelte";
     import { formatPhone } from "#lib/actions/intlPhone.ts";
     import RegistrationPhone from "#lib/components/RegistrationPhone.svelte";
-    import { fieldValidation, focusField, showFieldError, validateForm } from "#lib/registration/fieldValidation.ts";
-    import { validateReceipt } from "#lib/registration/validation.ts";
+    import { fieldValidation, focusField, showFieldError, validateForm, validDraftFields, validPhoneCountry } from "#lib/registration/fieldValidation.ts";
+    import { isValidEmail, validateReceipt } from "#lib/registration/validation.ts";
     import RegistrationPrivacy from "#lib/components/RegistrationPrivacy.svelte";
     import RegistrationPage from "#lib/components/RegistrationPage.svelte";
 
@@ -36,12 +37,12 @@
         receipt_required: "Verifica si corresponde adjuntar un comprobante de pago.",
         preferences_changed: "El catálogo se actualizó. Revisa las preferencias seleccionadas.",
         preferences_removed: "El catálogo cambió y se quitaron las opciones que ya no están disponibles. Revisa tus preferencias antes de continuar.",
+        edition_changed: "Cambió la edición del registro. Revisa la nueva convocatoria antes de continuar.",
         review_changed: "Las condiciones del registro se actualizaron. Revisa la información antes de volver a enviar la solicitud.",
         ineligible: "Verifica que la fecha de nacimiento de cada participante cumpla el requisito de edad.",
         invalid_field: "Completa o corrige los datos de cada participante.",
         invalid_submission: "Revisa los datos y la aceptación del reglamento antes de volver a enviar la solicitud.",
         rate_limited: "Se alcanzó el límite de intentos. Vuelve a intentarlo en un minuto.",
-        key_conflict: "Es posible que la solicitud anterior ya se haya recibido. Consulta con Finanzas antes de presentar otra.",
         closed: "El Comité Organizador cerró el registro de delegaciones.",
     };
     let step = $state(0);
@@ -54,13 +55,13 @@
     const names = $derived(participants.slice(0, people).map(person => person.firstName.trim()));
     let codes = $state(["", ""]);
     let verifiedCodes = $state(["", ""]);
-    const autofilledNames: { code: string; firstName: string; lastName: string }[] = [];
+    let autofilledNames = $state<({ code: string; firstName: string; lastName: string } | null)[]>([]);
     const duplicateCode = $derived(people === 2 && !!verifiedCodes[0] && verifiedCodes[0] === verifiedCodes[1]);
     let validating = $state([false, false]);
     const checkingCodes = $derived(step === 1 && official && validating.slice(0, people).some(Boolean));
     let delegationNames = $state(["", ""]);
-    const codeInputs: HTMLInputElement[] = [];
-    const codeButtons: HTMLButtonElement[] = [];
+    const codeInputs = $state<HTMLInputElement[]>([]);
+    const codeButtons = $state<HTMLButtonElement[]>([]);
     let preferences = $state<Preference[]>([]);
     let status = $state<RegistrationStatus>();
     let busy = $state(true);
@@ -74,7 +75,6 @@
     let paymentRevision = $state(0);
     const receipt = $derived(receiptFiles?.[0]);
     let result = $state<{ folio: string; waitlisted: boolean }>();
-    let pending: { key: string; body: FormData } | undefined = $state();
     const waiting = $derived(status?.open && !status.hasCapacity);
     const options = $derived(status?.open ? status.options : []);
     const committees = $derived(new Map(options.map(option => [option.committee, option])));
@@ -84,11 +84,112 @@
     const paymentRequired = $derived(!official && !waiting);
     const money = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
 
-    async function load() {
-        const next = await delegationStatus(people);
+    function snapshot() {
+        const active = participants.slice(0, people);
+        if (!step && people === 1 && !official && !Object.values(active[0]).some(Boolean)
+            && !preferences.some(choice => choice.committee)) return;
+
+        const activeCodes = official ? codes.slice(0, people) : [];
+        return {
+            step, people, official, participants: active, phoneCountries, codes: activeCodes,
+            autofilledNames: activeCodes.map((code, index) => autofilledNames[index]?.code === code ? autofilledNames[index] : null),
+            preferences: preferences.map(({ committee, ids }) => ({ committee, ids: Array.from(ids, id => id ?? "") }))
+        };
+    }
+
+    type DelegationDraft = NonNullable<ReturnType<typeof snapshot>>;
+    let registration: ReturnType<typeof RegistrationPage<DelegationDraft>>;
+
+    function validDraft(data: DelegationDraft) {
+        return [0, 1, 2, 3].includes(data.step) && [1, 2].includes(data.people) && typeof data.official === "boolean"
+            && Array.isArray(data.participants) && data.participants.length === data.people
+            && data.participants.every(person => validDraftFields(person, Object.keys(empty())))
+            && !!data.phoneCountries && typeof data.phoneCountries === "object" && !Array.isArray(data.phoneCountries)
+            && Object.values(data.phoneCountries).every(validPhoneCountry)
+            && Array.isArray(data.codes) && data.codes.length === (data.official ? data.people : 0)
+            && data.codes.every(code => typeof code === "string")
+            && (data.autofilledNames === undefined || (Array.isArray(data.autofilledNames)
+                && data.autofilledNames.length === data.codes.length
+                && data.autofilledNames.every((name, i) => name === null ||
+                    (validDraftFields(name, ["code", "firstName", "lastName"]) && name.code === data.codes[i]))))
+            && Array.isArray(data.preferences) && data.preferences.length <= 3
+            && data.preferences.every(choice => typeof choice?.committee === "string" && Array.isArray(choice.ids)
+                && choice.ids.length <= 3 && choice.ids.every(id => typeof id === "string"));
+    }
+
+    function eligible(person: Person) {
+        return !!person.birthDate && person.birthDate <= ageLimit && person.birthDate <= todayInMexico();
+    }
+
+    function completeParticipant(person: Person) {
+        const date = new Date(person.birthDate);
+        return fields.every(([key]) => key === "specificNeeds" || person[key].trim())
+            && levels.includes(person.level) && (person.level !== "Otro equivalente" || !!person.otherLevel.trim())
+            && eligible(person) && Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === person.birthDate
+            && isValidEmail(person.email) && [person.phone, person.emergencyPhone].every(number =>
+                number.startsWith("+") && intlTelInput.utils?.isValidNumber(number, undefined, intlTelInput.defaults.allowedNumberTypes));
+    }
+
+    async function restore(data: DelegationDraft) {
+        if (data.step > 1 && !data.official) {
+            // attachUtils también devuelve null si ya falló la carga en esta página.
+            await intlTelInput.attachUtils(() => import("intl-tel-input/utils")).catch(() => null);
+            if (!intlTelInput.utils) throw new Error("phone_validation_unavailable");
+        }
+
+        const discarded = await load(data);
+        if (!status?.open) return;
+
+        people = data.people;
+        official = data.official;
+        participants = [data.participants[0], data.participants[1] ?? empty()];
+        phoneCountries = data.phoneCountries;
+        codes = [data.codes[0] ?? "", data.codes[1] ?? ""];
+        step = data.step;
+
+        autofilledNames = data.autofilledNames ?? [];
+
+        if (discarded) reviewNotice = messages.preferences_removed;
+        else if (official && codes.some(Boolean)) reviewNotice = "Vuelve a validar el código individual de cada participante para continuar.";
+        if (step === 3 && (discarded || !validPreferences())) step = 2;
+        if (step > 1 && (official || !data.participants.every(completeParticipant))) step = 1;
+    }
+
+    function resetReview() {
+        editing = undefined;
+        error = reviewNotice = "";
+        accepted = false;
+        receiptFiles = undefined;
+        paymentRevision++;
+        verifiedCodes = ["", ""];
+        delegationNames = ["", ""];
+        if (official) {
+            step = 1;
+            reviewNotice = "Vuelve a validar el código individual de cada participante para continuar.";
+        }
+    }
+
+    function resetForm() {
+        step = 0;
+        people = 1;
+        official = false;
+        participants = [empty(), empty()];
+        phoneCountries = {};
+        codes = ["", ""];
+        autofilledNames = [];
+        preferences = [];
+        resetReview();
+    }
+
+    async function load(draft?: DelegationDraft) {
+        const next = await delegationStatus(draft?.people ?? people);
         const before = status;
         status = next;
         available = true;
+        if (next.open && before?.open && before.edition !== next.edition) {
+            resetForm();
+            throw new Error("edition_changed");
+        }
         if (!next.open) {
             receiptFiles = undefined;
             return;
@@ -105,15 +206,20 @@
         }
         if (!next.hasCapacity) receiptFiles = undefined;
         const count = Math.min(3, committees.size);
-        const selected = preferences.filter(choice => choice.committee);
+        const previous = draft?.preferences ?? preferences;
+        const selected = previous.filter(choice => choice.committee);
         const remaining = selected.filter(choice => committees.has(choice.committee));
         let discarded = remaining.length < selected.length;
+        // Mantener los espacios de una selección parcial mientras el catálogo lo permita.
+        const choices = !discarded && previous.length <= count ? previous : remaining;
         preferences = Array.from({ length: count }, (_, index) => {
-            const choice = remaining[index];
-            if (!choice) return { committee: "", ids: [] };
+            const choice = choices[index];
+            if (!choice?.committee) return { committee: "", ids: [] };
             const available = optionsFor(choice.committee);
             const ids = choice.ids.filter(id => available.some(option => option.id === id));
-            if (ids.length < choice.ids.filter(Boolean).length) discarded = true;
+            if (ids.length === choice.ids.filter(Boolean).length && choice.ids.length <= available.length)
+                return { committee: choice.committee, ids: choice.ids };
+            discarded = true;
             return { committee: choice.committee, ids };
         });
         return discarded;
@@ -279,15 +385,17 @@
                 return;
             }
             if (step === 1) {
-                for (const person of participants.slice(0, people)) {
-                    if (!person.birthDate || person.birthDate > ageLimit || person.birthDate > todayInMexico())
-                        throw new Error("ineligible");
-                }
+                if (!participants.slice(0, people).every(eligible)) throw new Error("ineligible");
+                if (official && reviewNotice !== messages.preferences_removed) reviewNotice = "";
                 if (!returnToReview) return go(2);
             }
             if (step < 3) {
                 const discarded = await load();
                 if (!status?.open) return;
+                if (!participants.slice(0, people).every(eligible)) {
+                    await go(1);
+                    throw new Error("ineligible");
+                }
                 if (discarded || !validPreferences()) {
                     await go(2);
                     throw new Error(discarded ? "preferences_removed" : "preferences_changed");
@@ -305,29 +413,29 @@
         if (!status?.open || !validPreferences()) throw new Error("preferences_changed");
         if (paymentRequired && (!receipt || !status.amount)) throw new Error("receipt_required");
         if (paymentRequired && validateReceipt(receipt)) throw new Error("invalid_receipt");
-        if (!pending) {
-            const body = new FormData();
-            body.set("payload", JSON.stringify({
-                participants: participants.slice(0, people), codes: official ? codes.slice(0, people) : [],
-                preferences, startsOn: status.startsOn,
-                waitlisted: waiting, amount: status.amount, rulesVersion: status.rulesVersion,
-                consentVersion: status.consentVersion, consent: accepted,
-            }));
-            if (paymentRequired && receipt) body.set("receipt", receipt);
-            pending = { key: crypto.randomUUID(), body };
-        }
+        const { participants, codes, preferences } = snapshot()!;
+        const body = new FormData();
+        body.set("payload", JSON.stringify({
+            participants, codes, preferences, startsOn: status.startsOn, waitlisted: waiting, amount: status.amount,
+            rulesVersion: status.rulesVersion, consentVersion: status.consentVersion, consent: accepted
+        }));
+        if (paymentRequired && receipt) body.set("receipt", receipt);
+        const attempt = await registration.prepareSubmission(resetReview);
+        if (!attempt) return;
         try {
-            result = await delegationRequest("submit", {
-                method: "POST", headers: { "Idempotency-Key": pending.key }, body: pending.body,
+            const confirmation = await delegationRequest("submit", {
+                method: "POST", headers: { "Idempotency-Key": attempt.key }, body
             });
-            pending = undefined;
+            if (!validConfirmation(confirmation, false)) throw new Error("unavailable");
+            result = confirmation;
+            await attempt.confirm();
             await tick();
             if (title) focusField(title);
         } catch (failure) {
             const code = failure instanceof Error ? failure.message : "";
-            if (["review_changed", "preferences_changed", "closed", "invalid_codes", "invalid_field",
+            if (["rate_limited", "review_changed", "preferences_changed", "closed", "invalid_codes", "invalid_field",
                 "invalid_receipt", "receipt_required", "invalid_submission", "ineligible"].includes(code)) {
-                pending = undefined;
+                if (!await attempt.reject()) return;
                 if (["review_changed", "preferences_changed", "closed"].includes(code)) {
                     const discarded = await load();
                     if (discarded) {
@@ -346,19 +454,71 @@
     }
 </script>
 
-<RegistrationPage title="Registro de delegaciones" active={!!status?.open && !result}>
+{#snippet section(index: number)}
+    <div class="review-heading">
+        <h3>{steps[index]}</h3>
+        <button class="edit" type="button" aria-label={"Editar " + steps[index]} onclick={() => go(index, true)}>Editar</button>
+    </div>
+{/snippet}
+
+{#snippet summary(data: DelegationDraft)}
+    <div class="review form-card">
+        {@render section(0)}
+        <p>{data.people === 1 ? "Individual" : "Codelegación"} / {data.official ? "Delegación oficial" : "Independiente"}</p>
+        <hr />
+        {@render section(1)}
+        {#each data.participants as person, index (index)}
+            <details>
+                <summary>{fullName(person)}</summary>
+                <dl class="grid">
+                    {#each fields as [key, label, type] (key)}
+                        <div class={{ wide: key === "specificNeeds" }}>
+                            <dt>{label}</dt>
+                            <dd>
+                                {#if type === "date" && Number.isFinite(Date.parse(person[key]))}{birthDateFormat.format(new Date(person[key]))}
+                                {:else if type === "tel"}{formatPhone(person[key])}
+                                {:else}{person[key] || "Sin especificar"}{/if}
+                            </dd>
+                        </div>
+                        {#if key === "level" && person.level === "Otro equivalente"}
+                            <div><dt>Nombre del nivel educativo</dt><dd>{person.otherLevel}</dd></div>
+                        {/if}
+                    {/each}
+                </dl>
+            </details>
+            {#if data.people === 1}<small>Enviaremos el acuse a {person.email}.</small>{/if}
+        {/each}
+        {#if data.preferences.length}
+            <hr />
+            {@render section(2)}
+            <ol class="preferences" role="list">
+                {#each data.preferences as choice, i (i)}
+                    {const available = $derived(optionsFor(choice.committee))}
+                    <li>
+                        <strong><span class="emoji" aria-hidden="true">{committees.get(choice.committee)?.committeeEmoji}</span> {choice.committee}</strong>
+                        <div class="ranked-delegations">
+                            {#each choice.ids as id, j (j)}
+                                {const option = $derived(available.find(item => item.id === id))}
+                                <div><span class="emoji" aria-hidden="true">{option?.emoji}</span> {option?.name ?? id}</div>
+                            {/each}
+                        </div>
+                    </li>
+                {/each}
+            </ol>
+        {/if}
+    </div>
+{/snippet}
+
+<RegistrationPage api={delegationApi} bind:this={registration} title="Registro de delegaciones" form="delegaciones" edition={status?.open ? status.edition : undefined}
+    submitting={busy && step === 3} completed={!!result} unsaved={!!receipt || accepted} {snapshot} valid={validDraft} {restore} {resetForm}>
     {#if error}<p class="message problem" role="alert" tabindex="-1" bind:this={errorBox}>{error}</p>{/if}
     {#if result}
         <h2 class="thanks" tabindex="-1" bind:this={title}>
             {#if result.waitlisted}<i class="fa-solid fa-clock" aria-hidden="true"></i>{/if}
             ¡Muchas gracias, {new Intl.ListFormat("es").format(names)}!
         </h2>
-        {#if result.waitlisted}
-            <p class="message"><strong>Estás en la lista de espera.</strong> Te avisaremos por correo si se libera un lugar.</p>
-        {:else}
-            <p>Recibimos tu solicitud de registro.</p>
-        {/if}
-        <RegistrationFolio folio={result.folio} />
+        {#if !result.waitlisted}<p>Recibimos tu solicitud de registro.</p>{/if}
+        <RegistrationFolio folio={result.folio} waitlisted={result.waitlisted} />
         <p>Te invitamos a estar pendiente de tu correo. {#if people === 1}Enviaremos el acuse a <strong>{participants[0].email}</strong>.{/if}</p>
         {#if !result.waitlisted}<p>El Comité Organizador te comunicará la asignación una vez confirmada.</p>{/if}
         <a class="home" href="/">Volver al inicio</a>
@@ -376,7 +536,7 @@
                     {#each steps as name, index (name)}
                         <li aria-current={index === step ? "step" : undefined} tabindex="-1">
                             {#if index < step}
-                                <button type="button" disabled={busy || !!pending} onclick={() => go(index)} aria-label={"Volver a " + name}>
+                                <button type="button" disabled={busy} onclick={() => go(index)} aria-label={"Volver a " + name}>
                                     <span class="step-number" aria-hidden="true"><i class="fa-solid fa-check"></i></span>{name}
                                 </button>
                             {:else}
@@ -391,243 +551,188 @@
                 <p class="message" role="status"><i class="fa-solid fa-clock" aria-hidden="true"></i> Actualmente no hay cupo para la modalidad seleccionada. Si se envía el formulario, la solicitud quedará en lista de espera.
                     {official ? "El pago colectivo seguirá acreditado." : "En esta etapa no se requiere pago ni comprobante. Finanzas se pondrá en contacto si se libera una plaza."}</p>
             {/if}
-            {#if pending && !busy}
-                <p>Si el envío se interrumpió, vuelve a enviar la misma solicitud para recuperar el folio.</p>
-                <button disabled={busy} onclick={() => run(submit)}>Reintentar envío</button>
-            {:else}
-                {#snippet section(index: number)}
-                    <div class="review-heading">
-                        <h3>{steps[index]}</h3>
-                        <button class="edit" type="button" aria-label={"Editar " + steps[index]} onclick={() => go(index, true)}>Editar</button>
-                    </div>
-                {/snippet}
-                <form novalidate {...fieldValidation} onsubmit={advance}>
-                    <p class="intro">Los campos con asterisco (*) son obligatorios.</p>
-                    <fieldset disabled={busy}>
-                        {#if step === 0}
-                            <div class="form-card stacked">
-                                <label>Selecciona tu modalidad de participación
-                                    {#if people === 2}
-                                        <small><strong>Nota:</strong> El registro de una codelegación solo deberá llenarse una vez con la información de las dos participantes.</small>
-                                    {/if}
-                                    <select required value={people} onchange={event => {
+            <form novalidate {...fieldValidation} onsubmit={advance}>
+                <p class="intro">Los campos con asterisco (*) son obligatorios.</p>
+                <fieldset disabled={busy}>
+                    {#if step === 0}
+                        <div class="form-card stacked">
+                            <label>Selecciona tu modalidad de participación
+                                {#if people === 2}
+                                    <small><strong>Nota:</strong> El registro de una codelegación solo deberá llenarse una vez con la información de las dos participantes.</small>
+                                {/if}
+                                <select required value={people} onchange={event => {
+                                    const select = event.currentTarget;
+                                    const message = people === 2
+                                        ? "Solo se enviarán los datos de la primera persona. ¿Quieres cambiar a registro individual?"
+                                        : "Deberás completar los datos de otra persona. ¿Quieres cambiar a codelegación?";
+                                    if (confirmMode(select, people - 1, message)) people = select.selectedIndex + 1;
+                                }}>
+                                    <option value={1}>Delegación (individual)</option>
+                                    <option value={2}>Codelegación (bina)</option>
+                                </select>
+                            </label>
+                            <hr />
+                            <div>
+                                <p>Una delegación oficial es un grupo que representa a una agrupación y tiene a una persona que lo asesora, el cual recibe el nombre de Faculty Advisor.</p>
+                                {#if official}
+                                    <p><strong>Nota:</strong> Para inscribirte como parte de una delegación oficial, primero se debe <a href="/registro/faculty/">registrar el Faculty Advisor</a> y pagar la cuota de recuperación. Una vez confirmado el pago, ya se podrán registrar las personas integrantes de la delegación oficial.</p>
+                                {/if}
+                                <label>¿Perteneces a una delegación oficial?
+                                    <select required value={official} onchange={event => {
                                         const select = event.currentTarget;
-                                        const message = people === 2
-                                            ? "Solo se enviarán los datos de la primera persona. ¿Quieres cambiar a registro individual?"
-                                            : "Deberás completar los datos de otra persona. ¿Quieres cambiar a codelegación?";
-                                        if (confirmMode(select, people - 1, message)) people = select.selectedIndex + 1;
+                                        if (confirmMode(select, Number(official), "Cambiar la modalidad modifica los requisitos de código y pago. ¿Quieres continuar?")) {
+                                            official = select.selectedIndex === 1;
+                                        }
                                     }}>
-                                        <option value={1}>Delegación (individual)</option>
-                                        <option value={2}>Codelegación (bina)</option>
+                                        <option value={false}>No</option><option value={true}>Sí</option>
                                     </select>
                                 </label>
-                                <hr />
-                                <div>
-                                    <p>Una delegación oficial es un grupo que representa a una agrupación y tiene a una persona que lo asesora, el cual recibe el nombre de Faculty Advisor.</p>
-                                    {#if official}
-                                        <p><strong>Nota:</strong> Para inscribirte como parte de una delegación oficial, primero se debe <a href="/registro/faculty/">registrar el Faculty Advisor</a> y pagar la cuota de recuperación. Una vez confirmado el pago, ya se podrán registrar las personas integrantes de la delegación oficial.</p>
-                                    {/if}
-                                    <label>¿Perteneces a una delegación oficial?
-                                        <select required value={official} onchange={event => {
-                                            const select = event.currentTarget;
-                                            if (confirmMode(select, Number(official), "Cambiar la modalidad modifica los requisitos de código y pago. ¿Quieres continuar?")) {
-                                                official = select.selectedIndex === 1;
-                                            }
-                                        }}>
-                                            <option value={false}>No</option><option value={true}>Sí</option>
-                                        </select>
-                                    </label>
-                                </div>
                             </div>
-                        {:else if step === 1}
-                            {#each participants.slice(0, people) as person, index (index)}
-                                <details class="form-card participant" open>
-                                    <summary hidden={people === 1}>{fullName(person) || "Participante " + (index + 1)}</summary>
-                                    {#if official}
-                                        <label>Código individual
-                                            <small>Usa el código que te entregó tu Faculty Advisor. Cada participante necesita un código distinto de la misma delegación.</small>
-                                            <input required data-code pattern={codePattern.source} minlength="16" maxlength="128" autocomplete="off"
-                                                bind:this={codeInputs[index]} bind:value={codes[index]} readonly={validating[index]}
-                                                oninput={() => resetCode(index)}
-                                                onkeydown={event => {
-                                                    if (event.key === "Enter" && !event.isComposing) {
-                                                        event.preventDefault();
-                                                        void lookup(index);
-                                                    }
-                                                }}
-                                                onchange={event => {
-                                                    if (!event.currentTarget.validity.customError && codePattern.test(codes[index])) void lookup(index);
-                                                }} />
-                                        </label>
-                                        {#if index === 1 && duplicateCode}
-                                            <small>Revisa el código que te entregó tu Faculty Advisor.</small>
-                                        {:else if verifiedCodes[index] && verifiedCodes[index] === codes[index]}
-                                            <p class="verified" role="status">
-                                                <i class="fa-solid fa-circle-check" aria-hidden="true"></i> Código validado.
-                                                {#if delegationNames[index]}Delegación oficial: <strong>{delegationNames[index]}</strong>.{/if}
-                                                <small>Si el nombre requiere una corrección, edítalo en los campos correspondientes.</small>
-                                            </p>
+                        </div>
+                    {:else if step === 1}
+                        {#each participants.slice(0, people) as person, index (index)}
+                            <details class="form-card participant" open>
+                                <summary hidden={people === 1}>{fullName(person) || "Participante " + (index + 1)}</summary>
+                                {#if official}
+                                    <label>Código individual
+                                        <small>Usa el código que te entregó tu Faculty Advisor. Cada participante necesita un código distinto de la misma delegación.</small>
+                                        <input required data-code pattern={codePattern.source} minlength="16" maxlength="128" autocomplete="off"
+                                            bind:this={codeInputs[index]} bind:value={codes[index]} readonly={validating[index]}
+                                            oninput={() => resetCode(index)}
+                                            onkeydown={event => {
+                                                if (event.key === "Enter" && !event.isComposing) {
+                                                    event.preventDefault();
+                                                    void lookup(index);
+                                                }
+                                            }}
+                                            onchange={event => {
+                                                if (!event.currentTarget.validity.customError && codePattern.test(codes[index])) void lookup(index);
+                                            }} />
+                                    </label>
+                                    {#if index === 1 && duplicateCode}
+                                        <small>Revisa el código que te entregó tu Faculty Advisor.</small>
+                                    {:else if verifiedCodes[index] && verifiedCodes[index] === codes[index]}
+                                        <p class="verified" role="status">
+                                            <i class="fa-solid fa-circle-check" aria-hidden="true"></i> Código validado.
+                                            {#if delegationNames[index]}Delegación oficial: <strong>{delegationNames[index]}</strong>.{/if}
+                                            <small>Si el nombre requiere una corrección, edítalo en los campos correspondientes.</small>
+                                        </p>
+                                    {:else}
+                                        <button class="secondary" type="button" bind:this={codeButtons[index]}
+                                            aria-disabled={validating[index]} aria-live="polite" onclick={() => lookup(index)}>
+                                            {#if validating[index]}<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Validando código…
+                                            {:else}Validar código{/if}
+                                        </button>
+                                    {/if}
+                                    <hr />
+                                {/if}
+                                <div class="grid">
+                                    {#each fields as [key, label, type, autocomplete] (key)}
+                                        {#if key === "emergencyName" || key === "specificNeeds"}<hr />{/if}
+                                        {#if type === "tel"}
+                                            <RegistrationPhone id={key + index} {label} autocomplete={key === "phone" ? `section-person${index} tel` : `section-emergency${index} tel`}
+                                                bind:value={person[key]} bind:country={phoneCountries[key + index]} />
                                         {:else}
-                                            <button class="secondary" type="button" bind:this={codeButtons[index]}
-                                                aria-disabled={validating[index]} aria-live="polite" onclick={() => lookup(index)}>
-                                                {#if validating[index]}<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Validando código…
-                                                {:else}Validar código{/if}
-                                            </button>
+                                            <label class={{ wide: type === "date" || type === "textarea" || type === "select" || key === "school" || key === "emergencyName" }}>{label}
+                                                {#if key === "school"}<small>En caso de ser egresado, de donde te graduaste.</small>{/if}
+                                                {#if type === "select"}
+                                                    <small>Debes cursar la secundaria o un nivel educativo superior.</small>
+                                                    <select bind:value={person[key]} required>
+                                                        <option value="" disabled>Selecciona una opción</option>
+                                                        {#each levels as option (option)}
+                                                            <option value={option}>{option}</option>
+                                                        {/each}
+                                                    </select>
+                                                {:else if type === "textarea"}
+                                                    <small>Deja este campo en blanco si no corresponde.</small>
+                                                    <textarea placeholder={placeholders[key]} bind:value={person[key]} maxlength={needsLimit}></textarea>
+                                                    <small class="counter">{person[key].length} / {needsLimit} caracteres</small>
+                                                {:else if type === "email"}
+                                                    <input type="email" autocomplete={`section-person${index} email`} placeholder={placeholders[key]} bind:value={person[key]} maxlength="254" required />
+                                                {:else if type === "date"}
+                                                    <input type="date" autocomplete={people === 1 ? "bday" : "off"} bind:value={person[key]} max={ageLimit} required />
+                                                {:else}
+                                                    <input type="text" id={key + index} autocomplete={autocomplete ? `section-${key === "emergencyName" ? "emergency" : "person"}${index} ${autocomplete}` : "off"}
+                                                        placeholder={placeholders[key]} bind:value={person[key]} pattern={".*\\S.*"} maxlength="1000" required />
+                                                {/if}
+                                            </label>
+                                        {/if}
+                                        {#if key === "level" && person.level === "Otro equivalente"}
+                                            <label class="wide">Nombre del nivel educativo<input bind:value={person.otherLevel} pattern={".*\\S.*"} maxlength="1000" required /></label>
+                                        {/if}
+                                    {/each}
+                                </div>
+                            </details>
+                        {/each}
+                    {:else if step === 2}
+                        {#if committees.size === 0}
+                            <p>Actualmente no hay comités disponibles para la selección. El Comité Organizador revisará la solicitud manualmente.</p>
+                        {:else}
+                            <p><strong>Nota:</strong> Si ninguna de las opciones seleccionadas está disponible, queda a consideración del Modelo la asignación, alineada a las opciones que escogiste.</p>
+                            {#each preferences as choice, index (choice)}
+                                {const delegations = $derived(optionsFor(choice.committee).map(delegationOption))}
+                                <fieldset class="form-card" aria-label={ordinals[index] + " opción de comité"}>
+                                    <SearchSelect id={"committee-" + index}
+                                        label={`Selecciona tu ${ordinals[index].toLowerCase()} opción de comité`}
+                                        placeholder="Buscar comité o siglas…" options={committeeOptions} value={choice.committee}
+                                        disabledValues={preferences.slice(0, index).map(other => other.committee)}
+                                        onchange={committee => setCommittee(index, committee)} />
+                                    {#if choice.committee}
+                                        {#if preferences.length > 1}
+                                            <div class="reorder">
+                                                {#if index > 0}
+                                                    <button type="button" class="secondary" aria-label={"Subir " + choice.committee} onclick={() => movePreference(index, index - 1)}>
+                                                        <i class="fa-solid fa-arrow-up" aria-hidden="true"></i> Subir
+                                                    </button>
+                                                {/if}
+                                                {#if index < preferences.length - 1}
+                                                    <button type="button" class="secondary" aria-label={"Bajar " + choice.committee} onclick={() => movePreference(index, index + 1)}>
+                                                        <i class="fa-solid fa-arrow-down" aria-hidden="true"></i> Bajar
+                                                    </button>
+                                                {/if}
+                                            </div>
                                         {/if}
                                         <hr />
                                     {/if}
-                                    <div class="grid">
-                                        {#each fields as [key, label, type, autocomplete] (key)}
-                                            {#if key === "emergencyName" || key === "specificNeeds"}<hr />{/if}
-                                            {#if type === "tel"}
-                                                <RegistrationPhone id={key + index} {label} autocomplete={key === "phone" ? `section-person${index} tel` : `section-emergency${index} tel`}
-                                                    bind:value={person[key]} bind:country={phoneCountries[key + index]} />
-                                            {:else}
-                                                <label class={{ wide: type === "date" || type === "textarea" || type === "select" || key === "school" || key === "emergencyName" }}>{label}
-                                                    {#if key === "school"}<small>En caso de ser egresado, de donde te graduaste.</small>{/if}
-                                                    {#if type === "select"}
-                                                        <small>Debes cursar la secundaria o un nivel educativo superior.</small>
-                                                        <select bind:value={person[key]} required>
-                                                            <option value="" disabled>Selecciona una opción</option>
-                                                            {#each levels as option (option)}
-                                                                <option value={option}>{option}</option>
-                                                            {/each}
-                                                        </select>
-                                                    {:else if type === "textarea"}
-                                                        <small>Deja este campo en blanco si no corresponde.</small>
-                                                        <textarea placeholder={placeholders[key]} bind:value={person[key]} maxlength={needsLimit}></textarea>
-                                                        <small class="counter">{person[key].length} / {needsLimit} caracteres</small>
-                                                    {:else if type === "email"}
-                                                        <input type="email" autocomplete={`section-person${index} email`} placeholder={placeholders[key]} bind:value={person[key]} maxlength="254" required />
-                                                    {:else if type === "date"}
-                                                        <input type="date" autocomplete={people === 1 ? "bday" : "off"} bind:value={person[key]} max={ageLimit} required />
-                                                    {:else}
-                                                        <input type="text" id={key + index} autocomplete={autocomplete ? `section-${key === "emergencyName" ? "emergency" : "person"}${index} ${autocomplete}` : "off"}
-                                                            placeholder={placeholders[key]} bind:value={person[key]} pattern={".*\\S.*"} maxlength="1000" required />
-                                                    {/if}
-                                                </label>
-                                            {/if}
-                                            {#if key === "level" && person.level === "Otro equivalente"}
-                                                <label class="wide">Nombre del nivel educativo<input bind:value={person.otherLevel} pattern={".*\\S.*"} maxlength="1000" required /></label>
-                                            {/if}
-                                        {/each}
-                                    </div>
-                                </details>
+                                    {#each delegations.slice(0, 3) as optionAtRank, rank (optionAtRank.value)}
+                                        <SearchSelect id={`delegation-${index}-${rank}`}
+                                            label={ordinals[rank] + " opción de delegación"}
+                                            placeholder="Buscar delegación…"
+                                            options={delegations} value={choice.ids[rank] ?? ""}
+                                            disabledValues={choice.ids.slice(0, rank)}
+                                            onchange={id => setDelegation(index, rank, id)} />
+                                    {/each}
+                                </fieldset>
                             {/each}
-                        {:else if step === 2}
-                            {#if committees.size === 0}
-                                <p>Actualmente no hay comités disponibles para la selección. El Comité Organizador revisará la solicitud manualmente.</p>
-                            {:else}
-                                <p><strong>Nota:</strong> Si ninguna de las opciones seleccionadas está disponible, queda a consideración del Modelo la asignación, alineada a las opciones que escogiste.</p>
-                                {#each preferences as choice, index (choice)}
-                                    {const delegations = $derived(optionsFor(choice.committee).map(delegationOption))}
-                                    <fieldset class="form-card" aria-label={ordinals[index] + " opción de comité"}>
-                                        <SearchSelect id={"committee-" + index}
-                                            label={`Selecciona tu ${ordinals[index].toLowerCase()} opción de comité`}
-                                            placeholder="Buscar comité o siglas…" options={committeeOptions} value={choice.committee}
-                                            disabledValues={preferences.slice(0, index).map(other => other.committee)}
-                                            onchange={committee => setCommittee(index, committee)} />
-                                        {#if choice.committee}
-                                            {#if preferences.length > 1}
-                                                <div class="reorder">
-                                                    {#if index > 0}
-                                                        <button type="button" class="secondary" aria-label={"Subir " + choice.committee} onclick={() => movePreference(index, index - 1)}>
-                                                            <i class="fa-solid fa-arrow-up" aria-hidden="true"></i> Subir
-                                                        </button>
-                                                    {/if}
-                                                    {#if index < preferences.length - 1}
-                                                        <button type="button" class="secondary" aria-label={"Bajar " + choice.committee} onclick={() => movePreference(index, index + 1)}>
-                                                            <i class="fa-solid fa-arrow-down" aria-hidden="true"></i> Bajar
-                                                        </button>
-                                                    {/if}
-                                                </div>
-                                            {/if}
-                                            <hr />
-                                        {/if}
-                                        {#each delegations.slice(0, 3) as optionAtRank, rank (optionAtRank.value)}
-                                            <SearchSelect id={`delegation-${index}-${rank}`}
-                                                label={ordinals[rank] + " opción de delegación"}
-                                                placeholder="Buscar delegación…"
-                                                options={delegations} value={choice.ids[rank] ?? ""}
-                                                disabledValues={choice.ids.slice(0, rank)}
-                                                onchange={id => setDelegation(index, rank, id)} />
-                                        {/each}
-                                    </fieldset>
-                                {/each}
-                            {/if}
-                        {:else}
-                            <div class="form-card review">
-                                {@render section(0)}
-                                <p>{people === 1 ? "Individual" : "Codelegación"} / {official ? "Delegación oficial" : "Independiente"}</p>
-                                <hr />
-                                {@render section(1)}
-                                {#each participants.slice(0, people) as person, index (index)}
-                                    <details>
-                                        <summary>{fullName(person)}</summary>
-                                        <dl class="grid">
-                                            {#each fields as [key, label, type] (key)}
-                                                <div class={{ wide: key === "specificNeeds" }}>
-                                                    <dt>{label}</dt>
-                                                    <dd>
-                                                        {#if type === "date"}{birthDateFormat.format(new Date(person[key]))}
-                                                        {:else if type === "tel"}{formatPhone(person[key])}
-                                                        {:else}{person[key] || "Sin especificar"}{/if}
-                                                    </dd>
-                                                </div>
-                                                {#if key === "level" && person.level === "Otro equivalente"}
-                                                    <div><dt>Nombre del nivel educativo</dt><dd>{person.otherLevel}</dd></div>
-                                                {/if}
-                                            {/each}
-                                        </dl>
-                                    </details>
-                                    {#if people === 1}<small>Enviaremos el acuse a {person.email}.</small>{/if}
-                                {/each}
-                                {#if preferences.length}
-                                    <hr />
-                                    {@render section(2)}
-                                    <ol class="preferences" role="list">
-                                        {#each preferences as choice (choice.committee)}
-                                            {const available = $derived(optionsFor(choice.committee))}
-                                            <li>
-                                                <strong><span class="emoji" aria-hidden="true">{committees.get(choice.committee)?.committeeEmoji}</span> {choice.committee}</strong>
-                                                <div class="ranked-delegations">
-                                                    {#each choice.ids as id (id)}
-                                                        {const option = $derived(available.find(item => item.id === id))}
-                                                        <div><span class="emoji" aria-hidden="true">{option?.emoji}</span> {option?.name}</div>
-                                                    {/each}
-                                                </div>
-                                            </li>
-                                        {/each}
-                                    </ol>
+                        {/if}
+                    {:else}
+                        {@render summary(snapshot()!)}
+                        {#if paymentRequired}
+                            <div class="form-card">
+                                {#if status.amount}
+                                    <div class="amount"><span>Total de inscripción</span><strong>{money.format(status.amount / 100)} MXN</strong></div>
+                                    {#if paymentRevision && !receipt}
+                                        <p class="message" role="status">Los datos de pago cambiaron. Verifica el importe y la cuenta de destino antes de volver a adjuntar tu comprobante.</p>
+                                    {/if}
+                                    {#key paymentRevision}
+                                        <RegistrationReceipt instructions={status.instructions} clabe={status.clabe} bind:files={receiptFiles} />
+                                    {/key}
+                                {:else}
+                                    <p>La tarifa aún no está disponible. Para más información, consulta a <a href={"mailto:" + status.financeEmail}>Finanzas</a>.</p>
                                 {/if}
                             </div>
-                            {#if paymentRequired}
-                                <div class="form-card">
-                                    {#if status.amount}
-                                        <div class="amount"><span>Total de inscripción</span><strong>{money.format(status.amount / 100)} MXN</strong></div>
-                                        {#if paymentRevision && !receipt}
-                                            <p class="message" role="status">Los datos de pago cambiaron. Verifica el importe y la cuenta de destino antes de volver a adjuntar tu comprobante.</p>
-                                        {/if}
-                                        {#key paymentRevision}
-                                            <RegistrationReceipt instructions={status.instructions} clabe={status.clabe} bind:files={receiptFiles} />
-                                        {/key}
-                                    {:else}
-                                        <p>La tarifa aún no está disponible. Para más información, consulta a <a href={"mailto:" + status.financeEmail}>Finanzas</a>.</p>
-                                    {/if}
-                                </div>
-                            {/if}
-                            <RegistrationConsent bind:accepted rulesUrl={status.rulesUrl} />
                         {/if}
-                        <div class="actions">
-                            {#if step > 0}<button type="button" class="secondary" onclick={() => go(step - 1)}>Atrás</button>{/if}
-                            <button type="submit" aria-busy={busy} disabled={checkingCodes || (step === 3 && paymentRequired && !status.amount)}>
-                                {#if step === 3 && busy}<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Enviando…
-                                {:else}{step === 3 ? "Enviar inscripción" : returnToReview ? "Volver a la revisión" : "Continuar"}{/if}
-                            </button>
-                        </div>
-                    </fieldset>
-                </form>
-            {/if}
+                        <RegistrationConsent bind:accepted rulesUrl={status.rulesUrl} />
+                    {/if}
+                    <div class="actions">
+                        {#if step > 0}<button type="button" class="secondary" onclick={() => go(step - 1)}>Atrás</button>{/if}
+                        <button type="submit" aria-busy={busy} disabled={checkingCodes || (step === 3 && paymentRequired && !status.amount)}>
+                            {#if step === 3 && busy}<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Enviando…
+                            {:else}{step === 3 ? "Enviar inscripción" : returnToReview ? "Volver a la revisión" : "Continuar"}{/if}
+                        </button>
+                    </div>
+                </fieldset>
+            </form>
         {/key}
         {#if busy && step !== 3}<p role="status">Procesando…</p>{/if}
         <RegistrationPrivacy privacyUrl={status.privacyUrl} />

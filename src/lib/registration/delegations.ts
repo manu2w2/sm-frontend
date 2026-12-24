@@ -1,3 +1,5 @@
+import { validRegistrationStatus } from "./submission.ts";
+
 export type Option = {
     id: string; name: string; abbreviation: string; emoji: string; type: string;
     committee: string; committeeName: string; committeeEmoji: string;
@@ -8,18 +10,17 @@ export type RegistrationStatus = { open: false } | {
     consentVersion: string; hasCapacity: boolean; options: Option[];
 };
 
-const api = import.meta.env.VITE_ENABLE_REGISTRATION === "true"
-    ? import.meta.env.VITE_DELEGATION_API_URL?.replace(/\/$/, "")
-    : undefined;
+export const delegationApi = import.meta.env.VITE_DELEGATION_API_URL?.replace(/\/$/, "");
 
 export async function delegationRequest(path: string, init?: RequestInit) {
-    if (!api) {
+    if (import.meta.env.VITE_ENABLE_REGISTRATION !== "true" || !delegationApi) {
         if (path.startsWith("status")) return { open: false };
         throw new Error("unavailable");
     }
-    const response = await fetch(api + "/" + path, { ...init, signal: AbortSignal.timeout(35_000) });
+    const response = await fetch(delegationApi + "/" + path, { ...init, signal: AbortSignal.timeout(35_000) });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error ?? "unavailable");
+    if (path.startsWith("status") && !validRegistrationStatus(result)) throw new Error("unavailable");
     return result;
 }
 

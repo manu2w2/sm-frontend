@@ -68,3 +68,5 @@ El registro está cerrado por defecto. Para habilitarlo, define las siguientes v
 * `VITE_FACULTY_API_URL` con la URL de la API de faculty.
 
 Cada API controla la apertura de su convocatoria. El backend proporciona los precios, las instrucciones de pago y las delegaciones disponibles.
+
+Para cerrar ambos formularios, usa `VITE_ENABLE_REGISTRATION=false`. Conserva las dos URL para que se pueda consultar el estado de los envíos pendientes.

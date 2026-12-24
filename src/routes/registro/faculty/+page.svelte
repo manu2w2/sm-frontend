@@ -1,13 +1,14 @@
 <script lang="ts">
     import { onMount, tick } from "svelte";
     import type { Iso2 } from "intl-tel-input";
-    import { facultyStatus, submitFaculty, type FacultyStatus } from "#lib/registration/faculty.ts";
+    import { facultyApi, facultyStatus, submitFaculty, type FacultyStatus } from "#lib/registration/faculty.ts";
+    import { validRegistrationStatus } from "#lib/registration/submission.ts";
     import RegistrationReceipt, { fileDescription } from "#lib/components/RegistrationReceipt.svelte";
     import RegistrationConsent from "#lib/components/RegistrationConsent.svelte";
     import RegistrationFolio from "#lib/components/RegistrationFolio.svelte";
     import { formatPhone } from "#lib/actions/intlPhone.ts";
     import RegistrationPhone from "#lib/components/RegistrationPhone.svelte";
-    import { fieldValidation, focusField, showServerError, validateForm } from "#lib/registration/fieldValidation.ts";
+    import { fieldValidation, focusField, showServerError, validateForm, validDraftFields, validPhoneCountry } from "#lib/registration/fieldValidation.ts";
     import RegistrationPrivacy from "#lib/components/RegistrationPrivacy.svelte";
     import RegistrationPage from "#lib/components/RegistrationPage.svelte";
 
@@ -24,13 +25,14 @@
         invalid_contact: "Revisa los datos de contacto.",
         invalid_submission: "Revisa los datos y la aceptación del reglamento antes de volver a enviar la solicitud.",
         rate_limited: "Espera un minuto antes de volver a enviar.",
-        too_large: "El envío supera el tamaño permitido. Revisa el archivo adjunto.",
-        key_conflict: "Ya se recibió un envío con esta referencia. Verifica el acuse en tu correo antes de iniciar otro trámite."
+        too_large: "El envío supera el tamaño permitido. Revisa el archivo adjunto."
     };
     let status = $state<FacultyStatus>();
+    let loading = $state(false);
     let loadFailed = $state(false);
     let kind = $state<"initial" | "expansion">("initial");
-    let contact = $state<Record<string, string>>(Object.fromEntries(fields.map(([key]) => [key, ""])));
+    const emptyContact = () => Object.fromEntries(fields.map(([key]) => [key, ""]));
+    let contact = $state<Record<string, string>>(emptyContact());
     let phoneCountry = $state<Iso2>();
     let folio = $state("");
     let roster = $state(Array.from({ length: 4 }, () => ({ name: "" })));
@@ -40,19 +42,71 @@
     let accepted = $state(false);
     let reviewing = $state(false);
     let sending = $state(false);
-    let uncertain = $state(false);
     let error = $state("");
     let received = $state("");
     let heading = $state<HTMLElement>();
     let errorBox = $state<HTMLElement>();
-    let key = "";
     const minimum = $derived(kind === "initial" ? 4 : 1);
     const total = $derived(status?.open ? money.format(status.unitAmount * roster.length / 100) : "");
 
+    function snapshot() {
+        const names = roster.map(member => member.name);
+        if (kind === "initial" && !Object.values(contact).some(Boolean) && (!phoneCountry || phoneCountry === "mx")
+            && names.length === minimum && !names.some(Boolean)) return;
+
+        return kind === "initial" ? { kind, contact, phoneCountry, names } : { kind, folio, names };
+    }
+
+    type FacultyDraft = NonNullable<ReturnType<typeof snapshot>>;
+    let registration: ReturnType<typeof RegistrationPage<FacultyDraft>>;
+
+    function validDraft(data: FacultyDraft) {
+        if (!Array.isArray(data.names) || !data.names.every(name => typeof name === "string")) return false;
+        if (data.kind === "expansion") return typeof data.folio === "string" && data.names.length >= 1;
+
+        return data.kind === "initial" && data.names.length >= 4
+            && validDraftFields(data.contact, fields.map(([id]) => id))
+            && (data.phoneCountry === undefined || validPhoneCountry(data.phoneCountry));
+    }
+
+    function restore(data: FacultyDraft) {
+        kind = data.kind;
+        roster = data.names.map(name => ({ name }));
+        if (data.kind === "initial") {
+            contact = data.contact;
+            phoneCountry = data.phoneCountry;
+        } else folio = data.folio;
+    }
+
+    function resetReview() {
+        error = "";
+        reviewing = accepted = false;
+        clearReceipt();
+    }
+
+    function resetForm() {
+        kind = "initial";
+        contact = emptyContact();
+        phoneCountry = undefined;
+        folio = "";
+        roster = Array.from({ length: 4 }, () => ({ name: "" }));
+        resetReview();
+    }
+
+    function applyStatus(next: FacultyStatus) {
+        const changedEdition = status?.open && next.open && status.edition !== next.edition;
+        if (changedEdition) resetForm();
+        status = next;
+        return changedEdition;
+    }
+
     async function load() {
-        loadFailed = false;
-        try { status = await facultyStatus(); }
-        catch { loadFailed = true; }
+        loading = true;
+        try {
+            applyStatus(await facultyStatus());
+            loadFailed = false;
+        } catch { loadFailed = true; }
+        finally { loading = false; }
     }
     onMount(() => { void load(); });
 
@@ -74,7 +128,6 @@
         error = "";
         accepted = false;
         clearReceipt();
-        key = "";
     }
 
     async function removeMember(index: number) {
@@ -103,7 +156,7 @@
     }
 
     async function edit(field: string) {
-        if (sending || uncertain) return;
+        if (sending) return;
         reviewing = false;
         accepted = false;
         error = "";
@@ -121,56 +174,113 @@
 
     async function submit() {
         if (!status?.open || !receipt || sending) return;
+
+        // Las altas y ampliaciones anteriores guardaban la referencia por separado.
+        const legacyKey = "faculty-intake/" + status.edition + "/" + kind;
+        try {
+            if (sessionStorage.getItem(legacyKey)) {
+                if (!window.confirm("Hay un envío anterior de este trámite sin confirmar. Consulta con el Comité Organizador antes de continuar. ¿Confirmas que no lo recibió y quieres enviar una nueva solicitud?")) return;
+                sessionStorage.removeItem(legacyKey);
+            }
+        } catch { /* El navegador puede bloquear el almacenamiento de sesión. */ }
+
         sending = true;
         error = "";
-        const storageKey = "faculty-intake/" + status.edition + "/" + kind;
         try {
-            if (!key) {
-                try { key = sessionStorage.getItem(storageKey) || crypto.randomUUID(); }
-                catch { key = crypto.randomUUID(); }
-            }
-            try { sessionStorage.setItem(storageKey, key); } catch { /* El reintento en esta página conserva la clave. */ }
-            const result = await submitFaculty({
-                kind, edition: status.edition, roster: roster.map(member => member.name), consent: accepted,
-                unitAmount: status.unitAmount, ...(kind === "initial" ? { contact } : { folio: folio.trim() })
-            }, receipt, key);
-            if (result.folio) {
+            const body = new FormData();
+            body.set("payload", JSON.stringify({
+                kind, edition: status.edition, roster: roster.map(member => member.name), consent: accepted, unitAmount: status.unitAmount,
+                ...(kind === "initial" ? { contact } : { folio: folio.trim() })
+            }));
+            body.set("receipt", receipt);
+            const attempt = await registration.prepareSubmission(resetReview);
+            if (!attempt) return;
+            const result = await submitFaculty(body, attempt.key);
+            if (result.folio?.trim()) {
                 received = result.folio;
-                try { sessionStorage.removeItem(storageKey); } catch { /* La solicitud ya quedó recibida. */ }
+                await attempt.confirm();
                 await focusHeading();
-            } else if (result.error === "review_changed" && result.status) {
-                uncertain = reviewing = false;
+            } else if (result.error === "review_changed") {
+                if (!await attempt.reject()) return;
+                reviewing = false;
                 accepted = false;
                 const next = result.status;
+                if (!next || !validRegistrationStatus(next)) {
+                    loadFailed = true;
+                    clearReceipt();
+                    return;
+                }
                 const paymentChanged = next.open && (status.unitAmount !== next.unitAmount ||
                     (status.clabe ?? "") !== (next.clabe ?? "") || status.instructions !== next.instructions);
-                status = next;
+                if (applyStatus(next)) {
+                    await showError("Cambió la edición del registro. Revisa la nueva convocatoria antes de continuar.");
+                    return;
+                }
                 if (paymentChanged) clearReceipt();
                 await showError(paymentChanged
                     ? "Los datos de pago cambiaron. Verifica el importe y la cuenta de destino antes de volver a adjuntar tu comprobante."
                     : "Cambió la configuración. Revisa la tarifa, el total y el reglamento antes de continuar.");
             } else if (result.error === "closed") {
+                if (!await attempt.reject()) return;
                 status = { open: false };
                 await focusHeading();
-            } else if (result.error && messages[result.error]) {
-                uncertain = result.error === "key_conflict";
-                reviewing = uncertain || result.error === "rate_limited";
+            } else if (result.error && Object.hasOwn(messages, result.error)) {
+                if (!await attempt.reject()) return;
+                reviewing = result.error === "rate_limited";
                 if (!reviewing) accepted = false;
                 const field = result.field || ({ invalid_folio: "folio", invalid_receipt: "receipt" } as Record<string,string>)[result.error];
                 await showError(messages[result.error], field);
             } else throw new Error("unavailable");
         } catch {
-            uncertain = true;
-            await showError("No pudimos confirmar la recepción. Reintenta este mismo envío para recuperar el resultado.");
-        } finally { sending = false; }
+            await showError("No pudimos completar el envío. Revisa el estado de tu solicitud antes de volver a enviarla.");
+        } finally {
+            sending = false;
+        }
     }
 </script>
 
-<RegistrationPage title="Registro de faculty" active={!!status?.open && !received}>
-    {#if loadFailed}
+{#snippet section(title: string, field: string)}
+    <div class="review-heading">
+        <h3>{title}</h3>
+        <button class="edit" type="button" disabled={sending} aria-label={"Editar " + title} onclick={() => edit(field)}>Editar</button>
+    </div>
+{/snippet}
+
+{#snippet summary(data: FacultyDraft)}
+    {const unitAmount = $derived(status?.open ? status.unitAmount : 0)}
+    <div class="review form-card">
+        {#if data.kind === "initial"}
+            {@render section("Alta de delegación oficial", "firstName")}
+        {:else}
+            {@render section("Ampliación de delegación oficial", "folio")}
+        {/if}
+        {#if data.kind === "initial"}
+            <details open>
+                <summary>Datos del faculty</summary>
+                <dl class="grid">
+                    {#each fields as [id, title] (id)}
+                        <div><dt>{title}</dt><dd>{id === "phone" ? formatPhone(data.contact[id]) : data.contact[id]}</dd></div>
+                    {/each}
+                </dl>
+            </details>
+        {:else}<p>Folio de faculty <strong>{data.folio}</strong></p>{/if}
+        <hr />
+        {@render section(`Integrantes (${data.names.length})`, "member-0")}
+        <ol>{#each data.names as name, i (i)}<li>{name}</li>{/each}</ol>
+        <hr />
+        {@render section("Pago", "receipt")}
+        <div class="amount"><span>{data.names.length} × {money.format(unitAmount / 100)}</span><strong>{money.format(data.names.length * unitAmount / 100)} MXN</strong></div>
+        {#if receipt}<p><strong>Comprobante</strong> {fileDescription(receipt)}</p>{/if}
+    </div>
+{/snippet}
+
+<RegistrationPage api={facultyApi} bind:this={registration} title="Registro de faculty" form="faculty" edition={status?.open ? status.edition : undefined}
+    submitting={sending} completed={!!received} unsaved={!!receipt || accepted || sending}
+    {snapshot} valid={validDraft} {restore} {resetForm}>
+    {#if loadFailed && !loading}
         <p class="message problem" role="alert">No pudimos consultar la convocatoria. Vuelve a intentarlo.</p>
         <button type="button" onclick={load}>Volver a intentar</button>
-    {:else if !status}
+    {:else if !status || loading}
         <p role="status"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Consultando la convocatoria…</p>
     {:else if received}
         <h2 class="thanks" tabindex="-1" bind:this={heading}>
@@ -239,42 +349,11 @@
             {#key kind}<RegistrationConsent bind:accepted rulesUrl={status.facultyRulesUrl} />{/key}
             <div class="actions"><button type="submit">Revisar solicitud</button></div>
         </form>
-        {#snippet section(title: string, field: string)}
-            <div class="review-heading">
-                <h3>{title}</h3>
-                {#if !uncertain}
-                    <button class="edit" type="button" disabled={sending} aria-label={"Editar " + title} onclick={() => edit(field)}>Editar</button>
-                {/if}
-            </div>
-        {/snippet}
         {#if reviewing}
-            <div class="form-card review">
-                {#if kind === "initial"}
-                    {@render section("Alta de delegación oficial", "firstName")}
-                {:else}
-                    {@render section("Ampliación de delegación oficial", "folio")}
-                {/if}
-                {#if kind === "initial"}
-                    <details open>
-                        <summary>Datos del faculty</summary>
-                        <dl class="grid">
-                            {#each fields as [id, title] (id)}
-                                <div><dt>{title}</dt><dd>{id === "phone" ? formatPhone(contact[id]) : contact[id]}</dd></div>
-                            {/each}
-                        </dl>
-                    </details>
-                {:else}<p>Folio de faculty <strong>{folio}</strong></p>{/if}
-                <hr />
-                {@render section(`Integrantes (${roster.length})`, "member-0")}
-                <ol>{#each roster as member (member)}<li>{member.name}</li>{/each}</ol>
-                <hr />
-                {@render section("Pago", "receipt")}
-                <div class="amount"><span>{roster.length} × {money.format(status.unitAmount / 100)}</span><strong>{total} MXN</strong></div>
-                <p><strong>Comprobante</strong> {receipt ? fileDescription(receipt) : ""}</p>
-            </div>
+            {@render summary(snapshot()!)}
             <div class="actions">
                 <button disabled={sending} aria-busy={sending} onclick={submit}>
-                    {#if sending}<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Enviando…{:else}{uncertain ? "Reintentar envío" : "Enviar solicitud"}{/if}
+                    {#if sending}<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Enviando…{:else}Enviar solicitud{/if}
                 </button>
             </div>
         {/if}

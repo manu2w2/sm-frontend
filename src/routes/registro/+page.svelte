@@ -2,14 +2,34 @@
     import { onMount } from "svelte";
     import { delegationRequest } from "#lib/registration/delegations.ts";
     import { facultyStatus } from "#lib/registration/faculty.ts";
+    import { draftChanges, draftPrefix, listDrafts } from "#lib/registration/drafts.ts";
     import { registroConfig } from "#lib/data/registro.ts";
 
-    let facultyOpen = $state(false);
-    let delegationsOpen = $state(false);
+    const forms = ["delegaciones", "faculty"];
+    let editions = $state<string[]>([]);
+    let drafts = $state.raw<{ name: string; submitted: boolean }[]>([]);
+
+    function checkDrafts() {
+        drafts = listDrafts(draftPrefix).map(({ name, submitted }) => ({ name, submitted }));
+    }
+
+    function actionLabel(index: number) {
+        const form = forms[index];
+        if (!form) return;
+        const prefix = draftPrefix + form + "/";
+        const stored = drafts.filter(draft => draft.name.startsWith(prefix));
+        if (stored.some(draft => draft.submitted)) return "Consultar estado de mi solicitud";
+        if (editions[index] && stored.some(draft => draft.name === prefix + editions[index])) return "Retomar solicitud";
+        if (stored.length) return "Administrar borrador";
+        if (editions[index]) return "Registro de " + form;
+    }
 
     onMount(() => {
-        facultyStatus().then(status => { facultyOpen = status.open; }).catch(() => {});
-        delegationRequest("status").then(status => { delegationsOpen = status.open === true; }).catch(() => {});
+        checkDrafts();
+        draftChanges.addEventListener("change", checkDrafts);
+        delegationRequest("status").then(status => { if (status.open) editions[0] = status.edition; }).catch(() => {});
+        facultyStatus().then(status => { if (status.open) editions[1] = status.edition; }).catch(() => {});
+        return () => draftChanges.removeEventListener("change", checkDrafts);
     });
 
     const convocatorias = [
@@ -40,6 +60,8 @@
     ];
 </script>
 
+<svelte:window onstorage={checkDrafts} onpageshow={checkDrafts} />
+
 <section class="registration-hero">
     <img class="hero-star star-left" src="/assets/img/stars/3.svg" alt="" />
     <img class="hero-star star-right" src="/assets/img/stars/8.svg" alt="" />
@@ -50,10 +72,11 @@
 
 <section class="registration-options" aria-label="Convocatorias">
     {#each convocatorias as convocatoria, index}
+        {const action = $derived(actionLabel(index))}
         <article class={{ reverse: index % 2 === 1 }} style="--card-color: {convocatoria.color}">
             <figure>
                 <img src={convocatoria.image} alt={convocatoria.alt} loading={index === 0 ? "eager" : "lazy"} />
-                <span>{(index === 0 && delegationsOpen) || (index === 1 && facultyOpen) ? "Abierto" : "Próximamente"}</span>
+                <span>{editions[index] ? "Abierto" : "Próximamente"}</span>
             </figure>
 
             <div class="card-copy">
@@ -61,10 +84,8 @@
                 <h2>{convocatoria.title}</h2>
                 <p>{convocatoria.text}</p>
                 <strong>{convocatoria.callout}</strong>
-                {#if index === 0 && delegationsOpen}
-                    <a class="delegation-link" href="/registro/delegaciones/">Registro de delegaciones</a>
-                {:else if index === 1 && facultyOpen}
-                    <a class="delegation-link" href="/registro/faculty/">Registro de faculty</a>
+                {#if action}
+                    <a class="delegation-link" href={"/registro/" + forms[index] + "/"}>{action}</a>
                 {:else}
                     <button type="button" disabled aria-disabled="true">
                         Inscripciones próximamente
