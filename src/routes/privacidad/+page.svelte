@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { draftHours } from "#lib/registration/drafts.ts";
     import type { PageData } from './$types';
 
     let { data }: { data: PageData } = $props();
@@ -71,7 +72,7 @@
             <p>Al enviar tu solicitud, guardamos junto al borrador una referencia para consultar el estado del envío y recuperar el folio. Si no podemos guardar el borrador, intentamos conservar solo la referencia en la sesión de esta pestaña.</p>
             <p>Mientras el envío esté pendiente, el borrador y la referencia pueden permanecer en el almacenamiento local aunque recargues la página, cierres la pestaña o salgas del navegador. Puedes usar «Borrar datos» para eliminar el borrador y conservar solo la referencia.</p>
             <p>Cuando tu navegador recibe la confirmación, eliminamos el borrador y conservamos solo la referencia hasta mostrarte el folio. Si la solicitud se rechaza, eliminamos la referencia y puedes corregir el borrador si aún está guardado.</p>
-            <p>El borrador caduca después de 24 horas sin cambios. Al enviar la solicitud, comienza un plazo de 24 horas para el borrador y la referencia. Consultar el estado no prolonga ese plazo. Si no podemos eliminar los datos vencidos de inmediato, los eliminamos en la próxima visita en que el navegador lo permita.</p>
+            <p>El borrador caduca después de {draftHours} horas sin cambios. Al enviar la solicitud, comienza un plazo de {draftHours} horas para el borrador y la referencia. Consultar el estado no prolonga ese plazo. Si no podemos eliminar los datos vencidos de inmediato, los eliminamos en la próxima visita en que el navegador lo permita.</p>
             <p>Si compartes el equipo, descarta el borrador o usa «Borrar datos» antes de salir. Otras personas con acceso al mismo perfil del navegador podrán consultar el folio mientras se conserve la referencia.</p>
             <p>La página principal muestra contenido de Instagram mediante Behold. Al cargar contenido o servicios externos, sus proveedores pueden recibir información técnica, como tu dirección IP y datos del navegador. Sus prácticas se describen en sus propios avisos de privacidad.</p>
         </section>

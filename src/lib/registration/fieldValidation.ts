@@ -1,6 +1,5 @@
 import intlTelInput from "intl-tel-input";
-import { registroConfig } from "../data/registro.ts";
-import { isValidEmail, validateReceipt } from "./validation.ts";
+import { isValidEmail } from "./validation.ts";
 
 type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 let nextErrorId = 0;
@@ -57,11 +56,13 @@ function fieldError(field: Field) {
             if (rejection.value === inputValue(field)) return rejection.message;
             serverErrors.delete(field);
         }
-        if (field.type === "file") return field.required || field.files?.length ? validateReceipt(field.files?.[0]) : "";
+        if (field.type === "file") return field.validity.valueMissing ? "Adjunta tu comprobante de pago." : field.validationMessage;
         if (field.type === "checkbox") return field.validity.valueMissing ? "Marca esta casilla para continuar." : "";
         if (field.validity.badInput) return "Introduce una fecha válida.";
         if (field.type === "date" && field.validity.rangeOverflow)
-            return `Debes tener al menos ${registroConfig.participantes.edadMinima} años al inicio del Modelo.`;
+            return `Debes tener al menos ${field.dataset.minAge} años al inicio del Modelo.`;
+        if (field.type === "date" && field.validity.rangeUnderflow)
+            return `Debes tener como máximo ${field.dataset.maxAge} años al inicio del Modelo.`;
     }
     if (!value && field.required)
         return field instanceof HTMLSelectElement ? "Selecciona una opción." : "Completa este campo.";

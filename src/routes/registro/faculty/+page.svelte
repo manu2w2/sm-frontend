@@ -1,9 +1,10 @@
 <script lang="ts">
     import { onMount, tick } from "svelte";
     import type { Iso2 } from "intl-tel-input";
-    import { registroConfig } from "#lib/data/registro.ts";
-    import { facultyApi, facultyStatus, submitFaculty, type FacultyStatus } from "#lib/registration/faculty.ts";
-    import { readConfirmation, validRegistrationStatus, type Confirmation } from "#lib/registration/submission.ts";
+    import { money, paymentChanged } from "#lib/registration/status.ts";
+    import { receiptHint, validateReceipt } from "#lib/registration/validation.ts";
+    import { facultyApi, facultyStatus, submitFaculty, validFacultyStatus, type FacultyStatus } from "#lib/registration/faculty.ts";
+    import { readConfirmation, type Confirmation } from "#lib/registration/submission.ts";
     import RegistrationReceipt, { fileDescription } from "#lib/components/RegistrationReceipt.svelte";
     import RegistrationConsent from "#lib/components/RegistrationConsent.svelte";
     import RegistrationFolio from "#lib/components/RegistrationFolio.svelte";
@@ -18,10 +19,9 @@
         ["email", "Correo electrónico", "email", "email", "ejemplo@dominio.com"], ["phone", "Número de celular", "tel", "tel"],
         ["institution", "Nombre completo de la institución o agrupación", "text", "organization", "Ejemplo: Escuela Modelo"], ["position", "Cargo", "text", "organization-title"]
     ] as const;
-    const money = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
     const messages: Record<string, string> = {
         invalid_folio: "Revisa el folio que recibiste en el acuse de alta.",
-        invalid_receipt: "Selecciona un PDF, JPG, PNG o WEBP válido de hasta 10 MB.",
+        get invalid_receipt() { return status?.open ? "Adjunta un archivo " + receiptHint(status.requirements) : "Revisa tu comprobante."; },
         invalid_roster: "Completa el nombre de cada integrante.",
         invalid_contact: "Revisa los datos de contacto.",
         invalid_submission: "Revisa los datos y la aceptación del reglamento antes de volver a enviar la solicitud.",
@@ -33,12 +33,13 @@
     let loadFailed = $state(false);
     let kind = $state<"initial" | "expansion">("initial");
     const emptyContact = () => Object.fromEntries(fields.map(([key]) => [key, ""]));
-    const initialMinimum = registroConfig.participantes.minimoDelegacionOficial;
-    const emptyRoster = (length: number) => Array.from({ length }, () => ({ name: "" }));
+    const emptyMember = () => ({ firstName: "", lastName: "" });
+    const emptyRoster = (length: number) => Array.from({ length }, emptyMember);
+    const fullName = (member: ReturnType<typeof emptyMember>) => (member.firstName + " " + member.lastName).trim();
     let contact = $state<Record<string, string>>(emptyContact());
     let phoneCountry = $state<Iso2>();
     let folio = $state("");
-    let roster = $state(emptyRoster(initialMinimum));
+    let roster = $state(emptyRoster(0));
     let receiptFiles = $state<FileList>();
     let receiptRevision = $state(0);
     const receipt = $derived(receiptFiles?.[0]);
@@ -49,32 +50,38 @@
     let received = $state<Confirmation>();
     let heading = $state<HTMLElement>();
     let errorBox = $state<HTMLElement>();
-    const minimum = $derived(kind === "initial" ? initialMinimum : 1);
+    const minimum = $derived(status?.open
+        ? (kind === "initial" ? status.requirements.minRosterSize : status.requirements.minExpansionSize)
+        : 0);
     const total = $derived(status?.open ? money.format(status.unitAmount * roster.length / 100) : "");
 
     function snapshot() {
-        const names = roster.map(member => member.name);
         if (kind === "initial" && !Object.values(contact).some(Boolean) && (!phoneCountry || phoneCountry === "mx")
-            && names.length === minimum && !names.some(Boolean)) return;
+            && roster.length === minimum && !roster.some(fullName)) return;
 
-        return kind === "initial" ? { kind, contact, phoneCountry, names } : { kind, folio, names };
+        return kind === "initial" ? { kind, contact, phoneCountry, names: roster } : { kind, folio, names: roster };
     }
 
     type FacultyDraft = NonNullable<ReturnType<typeof snapshot>>;
     let registration: ReturnType<typeof RegistrationPage<FacultyDraft>>;
 
     function validDraft(data: FacultyDraft) {
-        if (!Array.isArray(data.names) || !data.names.every(name => typeof name === "string")) return false;
-        if (data.kind === "expansion") return typeof data.folio === "string" && data.names.length >= 1;
+        if (!Array.isArray(data.names) || !data.names.every(member => typeof member === "string"
+            || validDraftFields(member, ["firstName", "lastName"]))) return false;
+        if (data.kind === "expansion") return typeof data.folio === "string";
 
-        return data.kind === "initial" && data.names.length >= initialMinimum
+        return data.kind === "initial"
             && validDraftFields(data.contact, fields.map(([id]) => id))
             && (data.phoneCountry === undefined || validPhoneCountry(data.phoneCountry));
     }
 
     function restore(data: FacultyDraft) {
         kind = data.kind;
-        roster = data.names.map(name => ({ name }));
+        // Los borradores anteriores solo guardaban el nombre completo.
+        roster = data.names.map(member => typeof member === "string" ? { firstName: member, lastName: "" } : member);
+        if (data.names.some(member => typeof member === "string"))
+            error = "Separa el nombre y los apellidos de cada integrante antes de continuar.";
+        completeRoster();
         if (data.kind === "initial") {
             contact = data.contact;
             phoneCountry = data.phoneCountry;
@@ -92,15 +99,17 @@
         contact = emptyContact();
         phoneCountry = undefined;
         folio = "";
-        roster = emptyRoster(initialMinimum);
+        roster = emptyRoster(minimum);
         resetReview();
     }
 
+    function completeRoster() {
+        if (roster.length < minimum) roster.push(...emptyRoster(minimum - roster.length));
+    }
+
     function applyStatus(next: FacultyStatus) {
-        const changedEdition = status?.open && next.open && status.edition !== next.edition;
-        if (changedEdition) resetForm();
         status = next;
-        return changedEdition;
+        if (next.open) completeRoster();
     }
 
     async function load() {
@@ -121,7 +130,7 @@
     function changeKind(event: MouseEvent, next: "initial" | "expansion") {
         if (next === kind) return;
         const hasData = (kind === "initial" ? Object.values(contact).some(value => value.trim()) : folio.trim())
-            || roster.some(member => member.name.trim()) || receipt || accepted;
+            || roster.some(fullName) || receipt || accepted;
         if (hasData && !window.confirm("Al cambiar de trámite se reiniciará la lista de integrantes y se quitará el comprobante. ¿Quieres continuar?")) {
             event.preventDefault();
             return;
@@ -134,7 +143,7 @@
     }
 
     async function removeMember(index: number) {
-        const name = roster[index].name.trim();
+        const name = fullName(roster[index]);
         if (!window.confirm(`¿Quieres quitar a ${name || "la persona #" + (index + 1)} de la lista de integrantes?`)) return;
         roster.splice(index, 1);
         await tick();
@@ -176,7 +185,11 @@
     }
 
     async function submit() {
-        if (!status?.open || !receipt || sending) return;
+        if (!status?.open || !accepted || sending || roster.length < minimum) return;
+        if (!receipt || validateReceipt(receipt, status.requirements)) {
+            await edit("receipt");
+            return;
+        }
 
         // Las altas y ampliaciones anteriores guardaban la referencia por separado.
         const legacyKey = "faculty-intake/" + status.edition + "/" + kind;
@@ -192,7 +205,7 @@
         try {
             const body = new FormData();
             body.set("payload", JSON.stringify({
-                kind, edition: status.edition, roster: roster.map(member => member.name), consent: accepted, unitAmount: status.unitAmount,
+                kind, edition: status.edition, roster, consent: accepted, unitAmount: status.unitAmount,
                 ...(kind === "initial" ? { contact } : { folio: folio.trim() })
             }));
             body.set("receipt", receipt);
@@ -209,24 +222,23 @@
                 reviewing = false;
                 accepted = false;
                 const next = result.status;
-                if (!next || !validRegistrationStatus(next)) {
+                if (!next || !validFacultyStatus(next)) {
                     loadFailed = true;
                     clearReceipt();
                     return;
                 }
-                const paymentChanged = next.open && (status.unitAmount !== next.unitAmount ||
-                    (status.clabe ?? "") !== (next.clabe ?? "") || status.instructions !== next.instructions);
-                if (applyStatus(next)) {
-                    await showError("Cambió la edición del registro. Revisa la nueva convocatoria antes de continuar.");
-                    return;
-                }
-                if (paymentChanged) clearReceipt();
-                await showError(paymentChanged
+                const changed = next.open && (status.unitAmount !== next.unitAmount ||
+                    paymentChanged(status, next) || roster.length < (kind === "initial"
+                        ? next.requirements.minRosterSize : next.requirements.minExpansionSize));
+                applyStatus(next);
+                if (changed || !next.open) clearReceipt();
+                if (!next.open) return;
+                await showError(changed
                     ? "Los datos de pago cambiaron. Verifica el importe y la cuenta de destino antes de volver a adjuntar tu comprobante."
                     : "Cambió la configuración. Revisa la tarifa, el total y el reglamento antes de continuar.");
             } else if (result.error === "closed") {
                 if (!await attempt.reject()) return;
-                status = { open: false };
+                status = { open: false, state: "closed" };
                 await focusHeading();
             } else if (result.error && Object.hasOwn(messages, result.error)) {
                 if (!await attempt.reject()) return;
@@ -270,7 +282,7 @@
         {:else}<p>Folio de faculty <strong>{data.folio}</strong></p>{/if}
         <hr />
         {@render section(`Integrantes (${data.names.length})`, "member-0")}
-        <ol>{#each data.names as name, i (i)}<li>{name}</li>{/each}</ol>
+        <ol>{#each data.names as member, i (i)}<li>{fullName(member)}</li>{/each}</ol>
         <hr />
         {@render section("Pago", "receipt")}
         <div class="amount"><span>{data.names.length} × {money.format(unitAmount / 100)}</span><strong>{money.format(data.names.length * unitAmount / 100)} MXN</strong></div>
@@ -296,8 +308,7 @@
         <p>Cuando se apruebe el pago, cada integrante deberá completar su registro de delegaciones.</p>
         <a class="home" href="/">Volver al inicio</a>
     {:else if !status.open}
-        <h2 tabindex="-1" bind:this={heading}>Registro de faculty cerrado</h2>
-        <p>La recepción de altas y ampliaciones está cerrada.</p>
+        <h2 tabindex="-1" bind:this={heading}>{status.state === "upcoming" ? "El registro de faculty abrirá próximamente" : "Registro de faculty cerrado"}</h2>
         <a href="/registro/">Volver a las convocatorias</a>
     {:else}
         {#if reviewing}<h2 tabindex="-1" bind:this={heading}>Revisar solicitud</h2>{/if}
@@ -333,22 +344,27 @@
                 </div>
             {/if}
             <fieldset class="form-card"><legend>{kind === "initial" ? "Integrantes previstos" : "Integrantes adicionales"}</legend>
-                <p>{kind === "initial" ? `Mínimo ${minimum} personas.` : "Incluye únicamente a las personas que deseas añadir."}</p>
+                {#if kind === "expansion"}<p>Incluye únicamente a las personas que deseas añadir.</p>{/if}
+                <p>Mínimo {minimum} {minimum === 1 ? "persona" : "personas"}.</p>
                 {#each roster as member, i (member)}
-                    <div class="member">
-                        <label>Nombre completo - Integrante {i + 1}<input id={"member-" + i} autocomplete={`section-member${i} name`} bind:value={member.name}
-                            maxlength="254" required /></label>
+                    <div class="member" role="group" aria-label={"Integrante " + (i + 1)}>
+                        <div class="grid">
+                            <label>Nombre(s)<input id={"member-" + i} autocomplete={`section-member${i} given-name`} bind:value={member.firstName}
+                                maxlength="254" required /></label>
+                            <label>Apellido(s)<input id={"member-last-" + i} autocomplete={`section-member${i} family-name`} bind:value={member.lastName}
+                                maxlength="254" required /></label>
+                        </div>
                         {#if roster.length > minimum}
                             <button class="secondary" type="button" aria-label={"Quitar integrante " + (i + 1)}
                                 onclick={() => removeMember(i)}>Quitar</button>
                         {/if}
                     </div>
                 {/each}
-                <button class="secondary" type="button" onclick={async () => { roster.push({ name: "" }); await tick(); document.getElementById("member-" + (roster.length - 1))?.focus(); }}>Añadir integrante</button>
+                <button class="secondary" type="button" onclick={async () => { roster.push(emptyMember()); await tick(); document.getElementById("member-" + (roster.length - 1))?.focus(); }}>Añadir integrante</button>
             </fieldset>
             <fieldset class="form-card"><legend>{kind === "initial" ? "Pago colectivo" : "Pago complementario"}</legend>
                 <div class="amount"><span>{roster.length} × {money.format(status.unitAmount / 100)} por persona</span><strong>{total} MXN</strong></div>
-                {#key receiptRevision}<RegistrationReceipt instructions={status.instructions} clabe={status.clabe} bind:files={receiptFiles} />{/key}
+                {#key receiptRevision}<RegistrationReceipt requirements={status.requirements} instructions={status.instructions} clabe={status.clabe} bind:files={receiptFiles} />{/key}
             </fieldset>
             {#key kind}<RegistrationConsent bind:accepted rulesUrl="/registro/faculty/reglamento/#desde-registro" />{/key}
             <div class="actions"><button type="submit">Revisar solicitud</button></div>
@@ -368,10 +384,10 @@
 <style>
     .choices { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; }
     .member { display: flex; align-items: end; gap: .6rem; margin-bottom: .75rem; }
-    .member label { flex: 1; min-width: 0; }
+    .member .grid { flex: 1; min-width: 0; }
     @media (max-width: 620px) {
         .choices label { display: flex; align-items: center; min-height: 44px; }
         .member { flex-wrap: wrap; }
-        .member label { flex-basis: 13rem; }
+        .member .grid { flex-basis: 13rem; }
     }
 </style>

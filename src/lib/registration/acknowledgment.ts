@@ -1,7 +1,7 @@
 import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument, rgb, setCharacterSpacing } from "pdf-lib";
 import fonts from "virtual:acknowledgment-fonts";
-import { registroConfig } from "../data/registro.ts";
+import { siteConfig } from "../data/site.ts";
 import type { Confirmation } from "./submission.ts";
 
 export type Acknowledgment = Confirmation & { edition: string; faculty?: boolean };
@@ -33,7 +33,7 @@ export async function downloadAcknowledgment({ edition: editionName, folio, rece
     }).join("");
 
     pdf.setTitle(`Acuse de recibo - ${type} - ${edition}`);
-    pdf.setAuthor(registroConfig.nombreOrganizacion);
+    pdf.setAuthor(siteConfig.nombreOrganizacion);
     pdf.setLanguage("es-MX");
     page.setFont(regular);
 
@@ -49,14 +49,14 @@ export async function downloadAcknowledgment({ edition: editionName, folio, rece
         // El acuse sigue disponible aunque falle la carga del logotipo.
     }
 
-    const currentEdition = edition === registroConfig.edicion || edition.startsWith(registroConfig.edicion + " ");
+    const currentEdition = edition === siteConfig.edicion || edition.startsWith(siteConfig.edicion + " ");
     const editionSize = Math.min(18, 360 / (bold.widthOfTextAtSize(heading, 1) + .12 * heading.length));
     page.pushOperators(setCharacterSpacing(.12 * editionSize));
     page.drawText(heading, { x: headerX, y: currentEdition ? 360 : 345, font: bold, size: editionSize, color: rgb(1, 1, 1) });
     page.pushOperators(setCharacterSpacing(0));
 
     if (currentEdition) {
-        page.drawText(registroConfig.lema, { x: headerX, y: 328, font: signature, size: 30, color: yellow });
+        page.drawText(siteConfig.lema, { x: headerX, y: 328, font: signature, size: 30, color: yellow });
     }
 
     const spark = "M 0 -24 Q 2 -2 20 0 Q 2 2 0 24 Q -2 2 -20 0 Q -2 -2 0 -24 Z";
@@ -84,7 +84,7 @@ export async function downloadAcknowledgment({ edition: editionName, folio, rece
         : "El Comité Organizador te comunicará tu asignación una vez confirmada.";
     page.drawText(next, { x: 40, y: 90, size: 12, color: navy, maxWidth: 532, lineHeight: 16 });
     page.drawLine({ start: { x: 40, y: 49 }, end: { x: 572, y: 49 }, color: rgb(.87, .86, .91) });
-    page.drawText(registroConfig.contactos.contacto, { x: 40, y: 25, size: 10, font: bold, color: blue });
+    page.drawText(siteConfig.contactos.contacto, { x: 40, y: 25, size: 10, font: bold, color: blue });
     page.drawText(date, { x: 572 - regular.widthOfTextAtSize(date, 10), y: 25, size: 10, color: muted });
 
     const file = new Blob([new Uint8Array(await pdf.save())], { type: "application/pdf" });

@@ -1,4 +1,10 @@
-import { registroConfig } from '../data/registro';
+const receiptTypes: Record<string, readonly string[]> = {
+    "pdf": ["application/pdf"],
+    "png": ["image/png"],
+    "jpg": ["image/jpeg", "image/jpg", "image/pjpeg"],
+    "jpeg": ["image/jpeg", "image/jpg", "image/pjpeg"],
+    "webp": ["image/webp"]
+};
 
 export function isValidEmail(value: string): boolean {
     const email = value.trim();
@@ -12,18 +18,31 @@ export function isValidEmail(value: string): boolean {
         && /^(?:[A-Z]{2,}|xn--[A-Z0-9-]+)$/i.test(labels.at(-1) ?? '');
 }
 
-export function validReceiptType(file: File): string | undefined {
-    const extension = file.name.toLowerCase().match(/\.(pdf|jpe?g|png|webp)$/)?.[0];
-    if (!extension || !file.size || file.size > 10_000_000) return;
-    const types = registroConfig.comprobante.mimeTypesPorExtension[extension];
-    if (file.type && file.type !== 'application/octet-stream' && !types.includes(file.type)) return;
+export type ReceiptRequirements = { maxReceiptBytes: number; receiptExtensions: string[] };
+
+export function validReceiptRequirements(r: ReceiptRequirements) {
+    return Number.isSafeInteger(r?.maxReceiptBytes) && r.maxReceiptBytes > 0
+        && Array.isArray(r.receiptExtensions) && r.receiptExtensions.length > 0
+        && r.receiptExtensions.every(ext => typeof ext === "string" && Object.hasOwn(receiptTypes, ext));
+}
+
+export function receiptHint(r: ReceiptRequirements) {
+    const formats = new Set(r.receiptExtensions.map(ext => ext.toUpperCase()));
+    if (formats.has("JPG")) formats.delete("JPEG");
+    const labels = new Intl.ListFormat("es-MX", { type: "disjunction" }).format(formats);
+    const size = r.maxReceiptBytes >= 1_000_000 ? r.maxReceiptBytes / 1_000_000 + " MB" : r.maxReceiptBytes + " bytes";
+    return labels + " de hasta " + size + ".";
+}
+
+export function validReceiptType(file: File, r: ReceiptRequirements): string | undefined {
+    const extension = file.name.toLowerCase().match(/\.([a-z]+)$/)?.[1];
+    if (!extension || !r.receiptExtensions.includes(extension) || !file.size || file.size > r.maxReceiptBytes) return;
+    const types = receiptTypes[extension];
+    if (!types || (file.type && file.type !== "application/octet-stream" && !types.includes(file.type))) return;
     return types[0];
 }
 
-export function validateReceipt(file?: File | null): string {
-    if (!file) return 'Adjunta tu comprobante de pago.';
-    if (!validReceiptType(file)) {
-        return 'Selecciona un PDF, JPG, PNG o WEBP válido de hasta 10 MB.';
-    }
-    return '';
+export function validateReceipt(file: File | undefined, r: ReceiptRequirements): string {
+    if (!file) return "Adjunta tu comprobante de pago.";
+    return validReceiptType(file, r) ? "" : "Selecciona un archivo " + receiptHint(r);
 }

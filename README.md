@@ -54,7 +54,7 @@ static/
 
 La configuración general de la edición se encuentra en:
 
-* `src/lib/data/registro.ts`: edición, contactos y requisitos de registro.
+* `src/lib/data/site.ts`: edición, lema y contactos.
 * `src/lib/data/comites.ts`: comités, tópicos, horarios y recursos.
 
 ## Formularios de registro
@@ -69,4 +69,6 @@ El registro está cerrado por defecto. Para habilitarlo, define las siguientes v
 
 Cada API controla la apertura de su convocatoria. El backend proporciona los precios, las instrucciones de pago y las delegaciones disponibles.
 
-Para cerrar ambos formularios, usa `VITE_ENABLE_REGISTRATION=false`. Conserva las dos URL para que se pueda consultar el estado de los envíos pendientes.
+Cada API controla la apertura y los requisitos de su convocatoria en `GET /status`. La edición debe coincidir con la del sitio. El reglamento de faculty consulta las tarifas en `GET /fees` de su API.
+
+Para desactivar ambos formularios, usa `VITE_ENABLE_REGISTRATION=false`. Conserva las dos URL para que se pueda consultar el estado de los envíos pendientes.

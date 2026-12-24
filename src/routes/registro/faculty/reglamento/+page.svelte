@@ -2,41 +2,22 @@
     import { page } from "$app/state";
     import TituloRegistro from "#lib/components/TituloRegistro.svelte";
     import { comites } from "#lib/data/comites.ts";
-    import { registroConfig } from "#lib/data/registro.ts";
-    import { delegationStatus } from "#lib/registration/delegations.ts";
-    import { facultyStatus } from "#lib/registration/faculty.ts";
+    import { siteConfig } from "#lib/data/site.ts";
+    import { registrationFees } from "#lib/registration/faculty.ts";
+    import { money } from "#lib/registration/status.ts";
     import "#lib/styles/our-spark-tokens.css";
     import "#lib/styles/our-spark-typography.css";
     import "#lib/styles/registration-page.css";
 
     const fromRegistration = $derived(page.url.hash === "#desde-registro");
     let showFees = $state(false);
-    const money = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
-
-    async function fee(mode: 1 | 2 | "faculty") {
-        const status = mode === "faculty" ? await facultyStatus() : await delegationStatus(mode);
-        if (!status.open || status.edition !== registroConfig.edicion) return;
-
-        const amount = "unitAmount" in status ? status.unitAmount : status.amount;
-        if (!amount || !Number.isSafeInteger(amount) || amount < 0) return;
-
-        if (mode === 2 && amount % 2 !== 0) return money.format(amount / 100) + " MXN por pareja";
-        const people = mode === 2 ? 2 : 1;
-        return money.format(amount / 100 / people) + " MXN" + (mode === 1 ? "" : " por persona");
+    function fee(amount: number | null | undefined, mode: "individual" | "pair" | "official") {
+        if (amount == null || !Number.isSafeInteger(amount) || amount < 0 || (mode === "official" && amount === 0)) return "Consulte la cuota con Finanzas.";
+        if (mode === "pair" && amount % 2 !== 0) return money.format(amount / 100) + " MXN por pareja";
+        const people = mode === "pair" ? 2 : 1;
+        return money.format(amount / 100 / people) + " MXN" + (mode === "individual" ? "" : " por persona");
     }
 </script>
-
-{#snippet rate(mode: 1 | 2 | "faculty")}
-    {#if showFees}
-        {#await fee(mode)}
-            Consultando tarifa…
-        {:then value}
-            {value ?? "Consulte la cuota con Finanzas."}
-        {:catch}
-            Consulte la cuota con Finanzas.
-        {/await}
-    {/if}
-{/snippet}
 
 <div class="our-spark registration-page">
     <TituloRegistro compact text="Reglamento de faculty" tagline="" />
@@ -53,30 +34,36 @@
         <details bind:open={showFees}>
             <summary><h2>1. Tarifas de inscripción</h2></summary>
             <p>La cuota de recuperación depende de la modalidad de participación.</p>
-            <ul class="fees">
-                <li><strong>Delegación individual</strong> {@render rate(1)}</li>
-                <li><strong>Codelegación en binas</strong> {@render rate(2)}</li>
-                <li><strong>Delegación oficial (mínimo {registroConfig.participantes.minimoDelegacionOficial} personas)</strong> {@render rate("faculty")}</li>
-            </ul>
+            {#if showFees}
+                {#await registrationFees().catch(() => undefined)}
+                    <p role="status">Consultando tarifas…</p>
+                {:then fees}
+                    <ul class="fees">
+                        <li><strong>Delegación individual</strong> {fee(fees?.individual, "individual")}</li>
+                        <li><strong>Codelegación en binas</strong> {fee(fees?.codelegation, "pair")}</li>
+                        <li><strong>Delegación oficial{#if fees} (mínimo {fees.minRosterSize} {fees.minRosterSize === 1 ? "persona" : "personas"}){/if}</strong> {fee(fees?.officialPerPerson, "official")}</li>
+                    </ul>
+                {/await}
+            {/if}
             <p>La cuota incluye el seguimiento de la Secretaría de Vinculación antes y durante el Modelo, el acceso a la inauguración, las sesiones y la clausura, los coffee breaks, el kit de participación (libreta, pluma, vaso, etc.) y más sorpresas.</p>
-            <p class="message"><strong>Importante.</strong> Una vez que se confirme el pago colectivo, cada integrante deberá completar su inscripción en el <a href="/registro/delegaciones/">formulario de delegaciones</a> con el código individual que le entregue su Faculty Advisor. Cada participante necesita un código distinto, incluso en codelegación.</p>
+            <p class="message"><strong>Importante.</strong> Cada integrante deberá completar su inscripción en el <a href="/registro/delegaciones/">formulario de delegaciones</a> con el código individual que le entregue su Faculty Advisor tras la confirmación de la delegación oficial. Cada participante necesita un código distinto, incluso en codelegación.</p>
             <p>El SMMUN cotejará los pagos con la información proporcionada por el Faculty Advisor y su delegación. Si existe alguna discrepancia, el Equipo SM se pondrá en contacto con usted.</p>
             <p>El Modelo de Naciones Unidas del Sureste Mexicano se exime de cualquier responsabilidad relacionada con el uso indebido de la cuota de recuperación para fines ajenos al Modelo. Solo se hace responsable una vez que el monto total haya sido depositado y confirmado por las autoridades pertinentes.</p>
             <p>Una vez que se haya completado el formulario de inscripción de la Delegación, se le enviará un correo electrónico de confirmación a la persona Faculty.</p>
-            <p>Cualquier duda, comunicarse con <a href={`mailto:${registroConfig.contactos.finanzas}`}>{registroConfig.contactos.finanzas}</a>.</p>
+            <p>Cualquier duda, comunicarse con <a href={`mailto:${siteConfig.contactos.finanzas}`}>{siteConfig.contactos.finanzas}</a>.</p>
         </details>
 
         <details>
             <summary><h2>2. Política de equidad</h2></summary>
-            <p>La organización de {registroConfig.edicion} “{registroConfig.lema}” está comprometida con la promoción de la equidad y la inclusión en el MUN. Nuestro objetivo es alentar a personas de diversos orígenes y experiencias variadas a reunirse y participar en debates claves sobre temas críticos. El SMMUN prohíbe estrictamente cualquier forma de discriminación o prejuicio basado en sexo, género, identidad de género, orientación sexual, discapacidad, edad, religión, etnia, raza, estatus socioeconómico o cualquier otro factor que pueda obstaculizar nuestro compromiso con la equidad.</p>
+            <p>La organización de {siteConfig.edicion} “{siteConfig.lema}” está comprometida con la promoción de la equidad y la inclusión en el MUN. Nuestro objetivo es alentar a personas de diversos orígenes y experiencias variadas a reunirse y participar en debates claves sobre temas críticos. El SMMUN prohíbe estrictamente cualquier forma de discriminación o prejuicio basado en sexo, género, identidad de género, orientación sexual, discapacidad, edad, religión, etnia, raza, estatus socioeconómico o cualquier otro factor que pueda obstaculizar nuestro compromiso con la equidad.</p>
             <p>En consecuencia, cualquier incidente que involucre violencia sexual, acoso, intimidación o discriminación relacionada con cualquiera de los factores antes mencionados será objeto de las medidas disciplinarias correspondientes. Estas medidas pueden incluir la descalificación automática, la posible expulsión del evento o el externar la situación a las autoridades internas y externas pertinentes, según la gravedad de la infracción.</p>
             <p>Al registrar su delegación para el SMMUN, usted reconoce y acepta cumplir con los procedimientos de equidad establecidos y el Protocolo de las Delegaciones del comité asignado.</p>
-            <p>Si tiene alguna pregunta o inquietud con respecto a la declaración anterior, no dude en comunicarse con <a href={`mailto:${registroConfig.contactos.vinculacion}`}>{registroConfig.contactos.vinculacion}</a>.</p>
+            <p>Si tiene alguna pregunta o inquietud con respecto a la declaración anterior, no dude en comunicarse con <a href={`mailto:${siteConfig.contactos.vinculacion}`}>{siteConfig.contactos.vinculacion}</a>.</p>
         </details>
 
         <details>
             <summary><h2>3. Consentimiento de uso de imagen y derechos de publicación</h2></summary>
-            <p>Al inscribirse en {registroConfig.edicion}, usted y/o su delegación oficial (en adelante, "la Delegación Participante") otorgan su consentimiento expreso para que el equipo de comunicación del SMMUN capture y utilice imágenes y videos del evento, incluyendo pero sin limitarse a fotografías y grabaciones de video que puedan incluir al participante.</p>
+            <p>Al inscribirse en {siteConfig.edicion}, usted y/o su delegación oficial (en adelante, "la Delegación Participante") otorgan su consentimiento expreso para que el equipo de comunicación del SMMUN capture y utilice imágenes y videos del evento, incluyendo pero sin limitarse a fotografías y grabaciones de video que puedan incluir al participante.</p>
             <p>La Delegación Participante reconoce y acepta que dichas imágenes y videos pueden ser utilizados por el SMMUN en sus sitios web, materiales promocionales y otros medios de comunicación, con fines de divulgación y promoción del evento.</p>
             <p>Al aceptar este consentimiento, la Delegación Participante asume los siguientes compromisos.</p>
             <ol>
@@ -84,7 +71,7 @@
                 <li>Otorga su consentimiento expreso para el uso de su imagen y voz en los términos descritos anteriormente.</li>
                 <li>Renuncia a cualquier reclamación o derecho que pueda tener respecto al uso de su imagen y voz por parte del SMMUN.</li>
             </ol>
-            <p>Si tiene alguna pregunta o inquietud, por favor comuníquese con <a href={`mailto:${registroConfig.contactos.reglamento}`}>{registroConfig.contactos.reglamento}</a>.</p>
+            <p>Si tiene alguna pregunta o inquietud, por favor comuníquese con <a href={`mailto:${siteConfig.contactos.reglamento}`}>{siteConfig.contactos.reglamento}</a>.</p>
         </details>
 
         <details>

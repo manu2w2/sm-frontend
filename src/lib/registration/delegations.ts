@@ -1,36 +1,59 @@
-import { validRegistrationStatus } from "./submission.ts";
+import { positiveInteger, timeout, validAvailability, validRegistrationStatus, type Availability, type Closed, type Open } from "./status.ts";
 
 export type Option = {
     id: string; name: string; abbreviation: string; emoji: string; type: string;
     committee: string; committeeName: string; committeeEmoji: string;
 };
-export type RegistrationStatus = { open: false } | {
-    open: true; edition: string; startsOn: string; amount: number | null; instructions: string; clabe?: string | null;
-    financeEmail: string; rulesUrl?: string | null; privacyUrl: string; rulesVersion: string;
-    consentVersion: string; hasCapacity: boolean; options: Option[];
+export type RegistrationStatus = Closed | Open & {
+    startsOn: string; amount: number | null; paymentRequired: boolean; rulesUrl?: string | null; rulesVersion: string;
+    consentVersion: string; options: Option[];
+    requirements: { minAge: number; maxAge: number | null; maxCommitteePreferences: number; maxDelegationPreferences: number };
 };
 
-export const delegationApi = import.meta.env.VITE_DELEGATION_API_URL?.replace(/\/$/, "");
+export const delegationApi = import.meta.env?.VITE_DELEGATION_API_URL?.replace(/\/$/, "");
 
 export async function delegationRequest(path: string, init?: RequestInit) {
-    if (import.meta.env.VITE_ENABLE_REGISTRATION !== "true" || !delegationApi) {
-        if (path.startsWith("status")) return { open: false };
+    if (import.meta.env?.VITE_ENABLE_REGISTRATION !== "true" || !delegationApi) {
+        if (path.startsWith("status")) return { open: false, state: "closed" };
         throw new Error("unavailable");
     }
-    const response = await fetch(delegationApi + "/" + path, { ...init, signal: AbortSignal.timeout(35_000) });
+    const response = await fetch(delegationApi + "/" + path, { cache: "no-store", ...init, signal: AbortSignal.timeout(timeout.delegation) });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error ?? "unavailable");
-    if (path.startsWith("status") && !validRegistrationStatus(result)) throw new Error("unavailable");
     return result;
 }
 
-export async function delegationStatus(people: number): Promise<RegistrationStatus> {
-    const status: RegistrationStatus = await delegationRequest("status?people=" + people);
-    const required = ["id", "committee", "committeeName", "committeeEmoji", "name", "abbreviation", "emoji"] as const;
-    if (status.open && (!Array.isArray(status.options) || status.options.some(option =>
-        required.some(key => typeof option?.[key] !== "string" || !option[key].trim())))) {
-        throw new Error("unavailable");
-    }
+export async function delegationAvailability(): Promise<Availability> {
+    const status = await delegationRequest("status");
+    if (!validAvailability(status)) throw new Error("unavailable");
+    return status;
+}
+
+export function validDelegationStatus(value: unknown): value is RegistrationStatus {
+    const status = value as RegistrationStatus;
+    if (!validRegistrationStatus(status)) return false;
+    if (!status.open) return true;
+
+    if (typeof status.startsOn !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(status.startsOn)
+        || !Number.isFinite(Date.parse(status.startsOn)) || !new Date(status.startsOn).toISOString().startsWith(status.startsOn)) return false;
+
+    const year = Number(status.startsOn.slice(0, 4));
+    const { minAge, maxAge, maxCommitteePreferences, maxDelegationPreferences } = status.requirements;
+    const required = ["id", "committee", "committeeName", "committeeEmoji", "name", "abbreviation", "emoji", "type"] as const;
+    return positiveInteger(minAge) && minAge < year
+        && (maxAge === null || (positiveInteger(maxAge) && maxAge >= minAge && maxAge < year))
+        && positiveInteger(maxCommitteePreferences) && positiveInteger(maxDelegationPreferences)
+        && typeof status.rulesVersion === "string" && !!status.rulesVersion.trim()
+        && typeof status.consentVersion === "string" && !!status.consentVersion.trim()
+        && typeof status.paymentRequired === "boolean"
+        && (status.amount === null || positiveInteger(status.amount) || (!status.paymentRequired && status.amount === 0))
+        && Array.isArray(status.options) && status.options.every(option =>
+            required.every(key => typeof option?.[key] === "string" && option[key].trim()));
+}
+
+export async function delegationStatus(people: number, official: boolean): Promise<RegistrationStatus> {
+    const status = await delegationRequest(`status?people=${people}&official=${official}`);
+    if (!validDelegationStatus(status)) throw new Error("unavailable");
     return status;
 }
 
@@ -46,7 +69,18 @@ export const fields = [
 export const levels = ["Secundaria", "Preparatoria/bachillerato", "Técnico superior universitario",
     "Universidad/licenciatura", "Maestría", "Doctorado", "Otro equivalente"];
 export const todayInMexico = () => new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Mexico_City", year: "numeric", month: "2-digit", day: "2-digit"
+    timeZone: "America/Merida", year: "numeric", month: "2-digit", day: "2-digit"
 }).format(new Date());
-export const yearsEarlier = (value: string, years: number) =>
-    String(Number(value.slice(0, 4)) - years).padStart(4, "0") + value.slice(4);
+
+export function birthDateRange(startsOn: string, minAge: number, maxAge: number | null) {
+    function cutoff(years: number, followingDay = false) {
+        const date = new Date(startsOn);
+        const month = date.getUTCMonth();
+        date.setUTCFullYear(date.getUTCFullYear() - years);
+        if (date.getUTCMonth() !== month) date.setUTCDate(0);
+        if (followingDay) date.setUTCDate(date.getUTCDate() + 1);
+        return date.toISOString().slice(0, 10);
+    }
+
+    return { min: maxAge === null ? "" : cutoff(maxAge + 1, true), max: cutoff(minAge) };
+}

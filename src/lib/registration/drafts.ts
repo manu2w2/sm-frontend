@@ -1,6 +1,7 @@
 export const draftPrefix = "smmun/registro/v1/";
 export const draftChanges = new EventTarget();
-const lifetime = 24 * 60 * 60 * 1000;
+export const draftHours = 24;
+const lifetime = draftHours * 60 * 60 * 1000;
 const stores = ["sessionStorage", "localStorage"] as const;
 type DraftStorage = typeof stores[number];
 

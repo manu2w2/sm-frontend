@@ -5,7 +5,7 @@
     import RegistrationFolio from "./RegistrationFolio.svelte";
     import TituloRegistro from "#lib/components/TituloRegistro.svelte";
     import {
-        draftChanges, draftPrefix, isCurrent, listDrafts, resolveDraft, saveDraft, temporaryReference, withDraftLock, writeDraft, type Draft
+        draftChanges, draftHours, draftPrefix, isCurrent, listDrafts, resolveDraft, saveDraft, temporaryReference, withDraftLock, writeDraft, type Draft
     } from "#lib/registration/drafts.ts";
     import { submissionStatus, type Confirmation } from "#lib/registration/submission.ts";
     import { focusField } from "#lib/registration/fieldValidation.ts";
@@ -386,7 +386,7 @@
         {:else if pending && saved}
             <div class="form-card">
                 <h2>Tienes una solicitud sin terminar</h2>
-                <p>Guardamos un borrador {saved.storage === "sessionStorage" ? "solo en esta pestaña" : "en este navegador"}. Caduca después de 24 horas sin cambios. Al retomarlo, tendrás que confirmar tus datos y volver a adjuntar el comprobante si corresponde.</p>
+                <p>Guardamos un borrador {saved.storage === "sessionStorage" ? "solo en esta pestaña" : "en este navegador"}. Caduca después de {draftHours} horas sin cambios. Al retomarlo, tendrás que confirmar tus datos y volver a adjuntar el comprobante si corresponde.</p>
                 <div class="actions">
                     <button class="secondary" disabled={restoring} onclick={() => discard(saved!)}>Descartar borrador</button>
                     {#if reloadRequired}
@@ -410,7 +410,7 @@
                             {:else if resumed && saved}Borrador recuperado. Los cambios se guardan en este navegador.
                             {:else if saved}Borrador guardado en este navegador.
                             {:else}Tu progreso se guardará automáticamente en este navegador.{/if}
-                            El borrador caduca después de 24 horas sin cambios.
+                            El borrador caduca después de {draftHours} horas sin cambios.
                         </small>
                     {/if}
                     {#if saved}

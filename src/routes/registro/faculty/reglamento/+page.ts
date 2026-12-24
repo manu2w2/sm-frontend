@@ -1,7 +1,7 @@
 import type { PageLoad } from "./$types";
-import { registroConfig } from "#lib/data/registro.ts";
+import { siteConfig } from "#lib/data/site.ts";
 
 export const load: PageLoad = () => ({
-    title: `Reglamento de faculty | ${registroConfig.edicion}`,
-    description: `Tarifas, política de equidad, uso de imagen y condiciones académicas para Faculty Advisors de ${registroConfig.edicion}.`
+    title: `Reglamento de faculty | ${siteConfig.edicion}`,
+    description: `Tarifas, política de equidad, uso de imagen y condiciones académicas para Faculty Advisors de ${siteConfig.edicion}.`
 });

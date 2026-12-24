@@ -7,7 +7,7 @@
     import Footer from "#lib/components/Footer.svelte";
     import Navbar from "#lib/components/Navbar.svelte";
     import { clearExpiredDrafts, draftPrefix } from "#lib/registration/drafts.ts";
-    import { nombreEdicion } from "#lib/data/registro.ts";
+    import { nombreEdicion } from "#lib/data/site.ts";
 
     let { children } = $props();
     let prefersReducedMotion = $state(false);

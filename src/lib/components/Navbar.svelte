@@ -1,7 +1,7 @@
 <script lang="ts">
     import { page } from "$app/state";
     import { onMount } from "svelte";
-    import { registroConfig } from "#lib/data/registro.ts";
+    import { siteConfig } from "#lib/data/site.ts";
 
     let { home = false, registration = false }: { home?: boolean; registration?: boolean } = $props();
 
@@ -50,11 +50,11 @@
         if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) closeMenu();
     }}>
     <div class="nav-inner">
-        <a class="brand" href="/" onfocus={closeMenu} aria-label={`${registroConfig.edicion}, inicio`} onclick={closeMenu}>
+        <a class="brand" href="/" onfocus={closeMenu} aria-label={`${siteConfig.edicion}, inicio`} onclick={closeMenu}>
             <img src="/assets/img/logos/principal.svg" alt="" />
             <span>
-                <strong>{registroConfig.edicion}</strong>
-                <em>{registroConfig.lema}</em>
+                <strong>{siteConfig.edicion}</strong>
+                <em>{siteConfig.lema}</em>
             </span>
         </a>
 
@@ -68,7 +68,7 @@
         </div>
 
         {#if registration}
-            <a class="registration-help" href={registroConfig.contactos.whatsapp.url} target="_blank" rel="noopener noreferrer"
+            <a class="registration-help" href={siteConfig.contactos.whatsapp.url} target="_blank" rel="noopener noreferrer"
                 aria-label="¿Dudas? ¡Contáctanos! Ayuda por WhatsApp en otra pestaña" title="Ayuda por WhatsApp">
                 <i class="fa-brands fa-whatsapp" aria-hidden="true"></i>
                 <span>¿Dudas? ¡Contáctanos!</span>
@@ -95,8 +95,8 @@
         <img class="menu-star star-two" src="/assets/img/stars/9.svg" alt="" />
         <div class="mobile-brand">
             <img src="/assets/img/logos/principal.svg" alt="Logo SMMUN" />
-            <p>{registroConfig.edicion}</p>
-            <span>{registroConfig.lema}</span>
+            <p>{siteConfig.edicion}</p>
+            <span>{siteConfig.lema}</span>
         </div>
 
         <div class="mobile-links">

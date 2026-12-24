@@ -1,12 +1,17 @@
 <script lang="ts">
     import { onMount } from "svelte";
-    import { delegationRequest } from "#lib/registration/delegations.ts";
+    import { delegationAvailability } from "#lib/registration/delegations.ts";
     import { facultyStatus } from "#lib/registration/faculty.ts";
     import { draftChanges, draftPrefix, listDrafts } from "#lib/registration/drafts.ts";
-    import { registroConfig } from "#lib/data/registro.ts";
+    import { siteConfig } from "#lib/data/site.ts";
 
     const forms = ["delegaciones", "faculty"];
-    let editions = $state<string[]>([]);
+    type Availability = "upcoming" | "open" | "closed" | "waitlist" | "loading" | "unavailable";
+    const labels = {
+        upcoming: "Próximamente", open: "Abierto", closed: "Cerrado", waitlist: "Lista de espera",
+        loading: "Consultando…", unavailable: "No disponible"
+    };
+    let availability = $state<Availability[]>(["loading", "loading", "upcoming"]);
     let drafts = $state.raw<{ name: string; submitted: boolean }[]>([]);
 
     function checkDrafts() {
@@ -19,16 +24,18 @@
         const prefix = draftPrefix + form + "/";
         const stored = drafts.filter(draft => draft.name.startsWith(prefix));
         if (stored.some(draft => draft.submitted)) return "Consultar estado de mi solicitud";
-        if (editions[index] && stored.some(draft => draft.name === prefix + editions[index])) return "Retomar solicitud";
+        const open = availability[index] === "open" || availability[index] === "waitlist";
+        if (open && stored.some(draft => draft.name === prefix + siteConfig.edicion)) return "Retomar solicitud";
         if (stored.length) return "Administrar borrador";
-        if (editions[index]) return "Registro de " + form;
+        if (open) return "Registro de " + form;
     }
 
     onMount(() => {
         checkDrafts();
         draftChanges.addEventListener("change", checkDrafts);
-        delegationRequest("status").then(status => { if (status.open) editions[0] = status.edition; }).catch(() => {});
-        facultyStatus().then(status => { if (status.open) editions[1] = status.edition; }).catch(() => {});
+        [delegationAvailability(), facultyStatus()].forEach((request, index) => {
+            request.then(status => availability[index] = status.state).catch(() => availability[index] = "unavailable");
+        });
         return () => draftChanges.removeEventListener("change", checkDrafts);
     });
 
@@ -66,7 +73,7 @@
     <img class="hero-star star-left" src="/assets/img/stars/3.svg" alt="" />
     <img class="hero-star star-right" src="/assets/img/stars/8.svg" alt="" />
     <span>¡Forma parte del SMMUN!</span>
-    <h1>Registro {registroConfig.anio}</h1>
+    <h1>Registro {siteConfig.anio}</h1>
     <p>Consulta las convocatorias de esta edición.</p>
 </section>
 
@@ -76,7 +83,7 @@
         <article class={{ reverse: index % 2 === 1 }} style="--card-color: {convocatoria.color}">
             <figure>
                 <img src={convocatoria.image} alt={convocatoria.alt} loading={index === 0 ? "eager" : "lazy"} />
-                <span>{editions[index] ? "Abierto" : "Próximamente"}</span>
+                <span>{labels[availability[index]]}</span>
             </figure>
 
             <div class="card-copy">
@@ -88,7 +95,7 @@
                     <a class="delegation-link" href={"/registro/" + forms[index] + "/"}>{action}</a>
                 {:else}
                     <button type="button" disabled aria-disabled="true">
-                        Inscripciones próximamente
+                        {availability[index] === "upcoming" ? "Inscripciones próximamente" : labels[availability[index]]}
                     </button>
                 {/if}
             </div>

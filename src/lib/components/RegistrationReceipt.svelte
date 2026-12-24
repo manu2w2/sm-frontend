@@ -11,9 +11,11 @@
 
 <script lang="ts">
     import RegistrationCopy from "./RegistrationCopy.svelte";
-    import { validReceiptType } from "#lib/registration/validation.ts";
+    import { showFieldError } from "#lib/registration/fieldValidation.ts";
+    import { receiptHint, validateReceipt, validReceiptType, type ReceiptRequirements } from "#lib/registration/validation.ts";
 
-    let { files = $bindable(), instructions, clabe }: {
+    let { files = $bindable(), requirements, instructions, clabe }: {
+        requirements: ReceiptRequirements;
         files: FileList | undefined;
         instructions: string;
         clabe?: string | null;
@@ -26,8 +28,14 @@
     let dragging = $state(false);
 
     $effect(() => {
+        const message = file ? validateReceipt(file, requirements) : "";
+        input.setCustomValidity(message);
+        if (file) showFieldError(input, message || undefined);
+    });
+
+    $effect(() => {
         if (!file) return;
-        const type = validReceiptType(file);
+        const type = validReceiptType(file, requirements);
         if (!type || (type === "application/pdf" && !navigator.pdfViewerEnabled)) return;
         const url = URL.createObjectURL(file.type === type ? file : file.slice(0, file.size, type));
         preview = url;
@@ -61,13 +69,13 @@
 
 <label>
     Comprobante de pago
-    <small><i class="fa-solid fa-circle-info" aria-hidden="true"></i> PDF, JPG, PNG o WEBP de hasta 10 MB.</small>
+    <small><i class="fa-solid fa-circle-info" aria-hidden="true"></i> {receiptHint(requirements)}</small>
     <span class={["drop", { dragging }]}>
         <i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i>
         <span aria-live="polite">{file ? fileDescription(file) : "Arrastra tu comprobante aquí o selecciona un archivo."}</span>
         {#if file}<span class="replace">Cambiar archivo</span>{/if}
         <input bind:this={input} id="receipt" type="file" aria-label="Comprobante de pago" required
-            accept=".pdf,.jpg,.jpeg,.png,.webp" bind:files
+            accept={requirements.receiptExtensions.map(ext => "." + ext).join(",")} bind:files
             ondragenter={() => dragging = true} ondragleave={() => dragging = false} ondrop={() => dragging = false} />
     </span>
 </label>

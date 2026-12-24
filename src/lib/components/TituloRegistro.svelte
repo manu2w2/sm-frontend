@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { etiquetaEdicion } from "#lib/data/registro.ts";
+    import { etiquetaEdicion } from "#lib/data/site.ts";
 
     let { text, edition = etiquetaEdicion, tagline = "Enciende tu voz. Comparte lo que te mueve.", compact = false }: { text: string; edition?: string; tagline?: string; compact?: boolean } = $props();
 </script>

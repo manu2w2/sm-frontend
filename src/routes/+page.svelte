@@ -1,6 +1,6 @@
 <script lang="ts">
     import BeholdWidget from "@behold/svelte";
-    import { nombreEdicion, registroConfig } from "#lib/data/registro.ts";
+    import { nombreEdicion, siteConfig } from "#lib/data/site.ts";
 
     const websiteStructuredData = {
         "@context": "https://schema.org",
@@ -18,7 +18,7 @@
         logo: "https://smmun.com/assets/img/logos/principal.svg",
         name: nombreEdicion,
         description: "El Modelo de Naciones Unidas donde cada voz enciende una chispa.",
-        email: registroConfig.contactos.secretariaGeneral
+        email: siteConfig.contactos.secretariaGeneral
     };
     const structuredData = JSON.stringify([websiteStructuredData, organizationStructuredData]).replace(/</g, "\\u003c");
 </script>
@@ -36,8 +36,8 @@
 
     <div class="hero-content">
         <img class="hero-logo" src="/assets/img/logos/principal.svg" alt="Logo del Modelo de Naciones Unidas del Sureste Mexicano" />
-        <p>{registroConfig.edicion}</p>
-        <h1>{registroConfig.lema}</h1>
+        <p>{siteConfig.edicion}</p>
+        <h1>{siteConfig.lema}</h1>
     </div>
 
     <div class="planet-stage">
