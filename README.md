@@ -52,14 +52,15 @@ static/
 
 ## Configuración
 
-La configuración general de la edición se encuentra en:
-
-* `src/lib/data/site.ts`: edición, lema y contactos.
-* `src/lib/data/comites.ts`: comités, tópicos, horarios y recursos.
+La edición, el lema y los contactos se configuran en `src/lib/data/site.ts`.
 
 ## Formularios de registro
 
-Los formularios de delegaciones y faculty se encuentran en `src/routes/registro/`.
+Los formularios de delegaciones y faculty se encuentran en `src/routes/registro/`. La API de delegaciones proporciona los comités y las opciones disponibles para cada modalidad.
+
+Las imágenes de cada comité van en `static/assets/img/comites/<siglas>/`, numeradas desde `1.webp`. Usa minúsculas y sustituye los espacios por guiones bajos (`Corte IDH` → `corte_idh`). Agrega el texto alternativo de cada imagen en `src/lib/data/committeeSlides.ts`.
+
+Para el carrusel, guarda una copia WebP de calidad 85 con el mismo nombre en la subcarpeta `preview/`. El enlace para ampliar abre la imagen original.
 
 El registro está cerrado por defecto. Para habilitarlo, define las siguientes variables de entorno antes de ejecutar `npm run dev` o `npm run build`.
 

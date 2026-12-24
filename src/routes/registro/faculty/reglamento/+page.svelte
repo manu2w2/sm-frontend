@@ -1,7 +1,6 @@
 <script lang="ts">
     import { page } from "$app/state";
     import TituloRegistro from "#lib/components/TituloRegistro.svelte";
-    import { comites } from "#lib/data/comites.ts";
     import { siteConfig } from "#lib/data/site.ts";
     import { registrationFees } from "#lib/registration/faculty.ts";
     import { money } from "#lib/registration/status.ts";
@@ -108,7 +107,7 @@
                     <p>Se pide de manera puntual que el Faculty Advisor se abstenga de realizar estas acciones en todo momento, ya sea fuera o dentro de las instalaciones y horarios del Modelo, incluyendo los eventos previos, inauguración, capacitaciones o sesiones de debate.</p>
                 </li>
                 <li>
-                    <p><strong>Realizar o participar directamente en la redacción de Documentos, Papeles de Posición, Discursos, Hojas de Trabajo o Documentos Resolutivos correspondientes a alguno de los {comites.length} comités de la edición.</strong> No deben escribir ni proponer en nombre de sus delegaciones ideas para la redacción de los documentos antes mencionados. Cada documento debe ser elaborado y creado exclusivamente por todas las delegaciones del comité.</p>
+                    <p><strong>Realizar o participar directamente en la redacción de Documentos, Papeles de Posición, Discursos, Hojas de Trabajo o Documentos Resolutivos de cualquier comité de la edición.</strong> No deben escribir ni proponer en nombre de sus delegaciones ideas para la redacción de los documentos antes mencionados. Cada documento debe ser elaborado y creado exclusivamente por todas las delegaciones del comité.</p>
                     <p>Se solicita encarecidamente que el Faculty Advisor se abstenga de realizar estas acciones en todo momento, ya sea fuera o dentro de las instalaciones y horarios del Modelo.</p>
                 </li>
                 <li><strong>Sancionar o regañar públicamente a sus delegaciones.</strong> La persona Faculty Advisor debe limitarse a la asesoría, evitando reprimendas públicas durante capacitaciones, sesiones y coffee breaks, especialmente en presencia de otras delegaciones o Mesas Directivas o persona participante del SMMUN.</li>
@@ -134,7 +133,6 @@
                     <p><strong>Proceso de espera durante la revisión del Documento Resolutivo.</strong> Durante el proceso en el que la Presidencia se retira de la sala para llevar el documento resolutivo a la aprobación de la Secretaría General y la Secretaría Académica, queda estrictamente prohibido el ingreso o la permanencia en la sala, por cualquier motivo o circunstancia.</p>
                     <p>Una vez que la Presidencia haya regresado a la sala y haya ingresado previamente para anunciar el resultado de la aprobación, el Faculty Advisor podrá ingresar a la sala en silencio.</p>
                     <p>En caso de que el Documento Resolutivo requiera adecuaciones, el Faculty Advisor podrá permanecer dentro de la sala mientras se llevan a cabo dichas correcciones. No obstante, deberá retirarse una vez la Presidencia salga de la sala para la segunda revisión repitiendo el proceso anteriormente establecido.</p>
-                    <p>En el <strong>Comité de Crisis Futura</strong>, el Documento Resolutivo se estructura a través de Directivas, las cuales funcionan como documentos resolutivos independientes. Por lo tanto, el proceso de elaboración, votación y aprobación descrito en el presente apartado podrá repetirse en más de una ocasión, conforme a la dinámica y funcionamiento del Comité.</p>
                 </li>
                 <li><strong>Supervisión del estatus en caucus inmoderados, procesos de votación y espera de aprobación del documento resolutivo.</strong> En las sesiones de caucus inmoderados, procesos de votaciones y espera de aprobación del documento resolutivo, la Mesa Directiva colocará un letrero en la puerta de la sala indicando el estatus del debate. Este letrero permite a los Faculty Advisors identificar cuándo se encuentra la sesión en caucus inmoderado, en votaciones o en espera de aprobación, para respetar los momentos en los que no se permite su ingreso y estar informados de la evolución del debate.</li>
                 <li><strong>Lineamientos adicionales.</strong> Cualquier lineamiento que se establezca con posterioridad a este Reglamento será notificado previamente al Faculty Advisor.</li>

@@ -6,7 +6,8 @@
     import type { RegistrationStatus } from "#lib/registration/delegations.ts";
     import { readConfirmation, type Confirmation } from "#lib/registration/submission.ts";
     import SearchSelect from "#lib/components/SearchSelect.svelte";
-    import { committeeOption, delegationOption } from "#lib/registration/preferenceOptions.ts";
+    import CommitteeCarousel from "#lib/components/CommitteeCarousel.svelte";
+    import { committeeOption, delegationOptions } from "#lib/registration/preferenceOptions.ts";
     import RegistrationReceipt from "#lib/components/RegistrationReceipt.svelte";
     import RegistrationConsent from "#lib/components/RegistrationConsent.svelte";
     import RegistrationFolio from "#lib/components/RegistrationFolio.svelte";
@@ -698,7 +699,7 @@
                         {:else}
                             <p><strong>Nota:</strong> Si ninguna de las opciones seleccionadas está disponible, queda a consideración del Modelo la asignación, alineada a las opciones que escogiste.</p>
                             {#each preferences as choice, index (choice)}
-                                {const delegations = $derived(optionsFor(choice.committee).map(delegationOption))}
+                                {const delegations = $derived(delegationOptions(optionsFor(choice.committee)))}
                                 <fieldset class="form-card" aria-label={ordinal(index) + " opción de comité"}>
                                     <SearchSelect id={"committee-" + index}
                                         label={`Selecciona tu ${ordinal(index).toLowerCase()} opción de comité`}
@@ -706,7 +707,8 @@
                                         disabledValues={preferences.slice(0, index).map(other => other.committee)}
                                         onchange={committee => setCommittee(index, committee)} />
                                     {#if choice.committee}
-                                        {#if preferences.length > 1}
+                                        <div class="committee-actions">
+                                            <CommitteeCarousel committee={choice.committee} />
                                             <div class="reorder">
                                                 {#if index > 0}
                                                     <button type="button" class="secondary" aria-label={"Subir " + choice.committee} onclick={() => movePreference(index, index - 1)}>
@@ -719,7 +721,7 @@
                                                     </button>
                                                 {/if}
                                             </div>
-                                        {/if}
+                                        </div>
                                         <hr />
                                     {/if}
                                     {#each delegations.slice(0, delegationLimit) as optionAtRank, rank (optionAtRank.value)}
@@ -772,8 +774,10 @@
     .participant:has(:global([aria-invalid="true"])) summary { color: #8c1b2b; }
     .participant[open] summary:not([hidden]) { margin-bottom: 1rem; border-bottom: 1px solid var(--form-line); }
     .verified { color: #196c42; font-weight: 650; }
-    .reorder { display: flex; gap: .5rem; flex-wrap: wrap; justify-content: end; margin-top: .75rem; }
-    .reorder button.secondary { padding: .4rem .8rem; font-size: .9rem; }
+    .committee-actions, .reorder { display: flex; gap: .5rem; flex-wrap: wrap; }
+    .committee-actions { margin-top: .75rem; }
+    .reorder { margin-left: auto; }
+    .committee-actions :global(button.secondary) { padding: .4rem .8rem; font-size: .9rem; }
     .fa-clock { color: #a56300; }
     .step-count { display: none; }
     .counter { text-align: right; }
@@ -814,6 +818,8 @@
     }
     [aria-current="step"] .step-number { background: var(--brand-yellow); }
     @media (max-width: 560px) {
+        .committee-actions :global(button.secondary) { flex: 1 0 auto; padding-inline: .5rem; }
+        .reorder:not(:empty) { flex-grow: 1; }
         .step-count { display: block; font-weight: 700; color: var(--brand-indigo); margin-bottom: .5rem; }
         .preferences li { grid-template-columns: auto 1fr; }
         .ranked-delegations { grid-column: 2; margin-top: .35rem; }

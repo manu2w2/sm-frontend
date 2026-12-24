@@ -386,7 +386,9 @@
         {:else if pending && saved}
             <div class="form-card">
                 <h2>Tienes una solicitud sin terminar</h2>
-                <p>Guardamos un borrador {saved.storage === "sessionStorage" ? "solo en esta pestaña" : "en este navegador"}. Caduca después de {draftHours} horas sin cambios. Al retomarlo, tendrás que confirmar tus datos y volver a adjuntar el comprobante si corresponde.</p>
+                {#if !reloadRequired}
+                    <p>Tienes una inscripción en progreso, ¿deseas retomarla?</p>
+                {/if}
                 <div class="actions">
                     <button class="secondary" disabled={restoring} onclick={() => discard(saved!)}>Descartar borrador</button>
                     {#if reloadRequired}

@@ -26,29 +26,24 @@ export function splitMatch(text: string, key: string) {
     return [text.slice(0, first.index), text.slice(first.index, end), text.slice(end)];
 }
 
-const groups: Record<string, string> = {
-    sponsors: "Sponsors", escuderias: "Escuderías", pilotos: "Pilotos",
-    casas: "Casas de Alta Costura", sindicatos: "Sindicatos",
-    disenadores_emergentes: "Diseñadoras y empresas emergentes", activistas: "Activistas",
-    ongs: "Organizaciones no gubernamentales", agencias_onu: "Agencias de las Naciones Unidas",
-    jefes_estado: "Jefes de Estado"
-};
-
 export function committeeOption(option: Option): PreferenceOption {
     return {
         value: option.committee,
         label: option.committeeName,
-        abbreviation: option.committee,
+        ...(option.committee === option.committeeName
+            ? { alias: option.committee }
+            : { abbreviation: option.committee }),
         emoji: option.committeeEmoji
     };
 }
 
-export function delegationOption(option: Option): PreferenceOption {
-    return {
-        value: option.id,
-        label: option.name,
-        alias: option.abbreviation,
-        emoji: option.emoji,
-        group: Object.hasOwn(groups, option.type) ? groups[option.type] : undefined
-    };
+export function delegationOptions(options: Option[]): PreferenceOption[] {
+    const groups = new Map<string, PreferenceOption[]>();
+    for (const option of options) {
+        const group = option.type.trim();
+        const items = groups.get(group) ?? [];
+        items.push({ value: option.id, label: option.name, alias: option.abbreviation, emoji: option.emoji, group });
+        groups.set(group, items);
+    }
+    return [...groups.values()].flat();
 }
