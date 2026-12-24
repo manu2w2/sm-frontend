@@ -8,7 +8,7 @@ export type Closed = { open: false; state: "closed" | "upcoming" };
 type Active = { open: true; state: "open" | "waitlist"; edition: string };
 export type Availability = Closed | Active;
 export type Open = Active & {
-    instructions: string; clabe?: string | null; privacyUrl: string;
+    instructions: string; paymentRevision?: string; clabe?: string | null; privacyUrl: string;
     requirements: ReceiptRequirements;
 };
 
@@ -25,6 +25,7 @@ export function validRegistrationStatus(status: Open | Closed) {
     if (!validAvailability(status)) return false;
     if (!status.open) return true;
     return typeof status.instructions === "string" && typeof status.privacyUrl === "string"
+        && (status.paymentRevision === undefined || (typeof status.paymentRevision === "string" && !!status.paymentRevision.trim()))
         && validReceiptRequirements(status.requirements);
 }
 

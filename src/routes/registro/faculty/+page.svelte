@@ -205,7 +205,7 @@
         try {
             const body = new FormData();
             body.set("payload", JSON.stringify({
-                kind, edition: status.edition, roster, consent: accepted, unitAmount: status.unitAmount,
+                kind, edition: status.edition, paymentRevision: status.paymentRevision, roster, consent: accepted, unitAmount: status.unitAmount,
                 ...(kind === "initial" ? { contact } : { folio: folio.trim() })
             }));
             body.set("receipt", receipt);

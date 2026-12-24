@@ -73,7 +73,7 @@
     let errorBox = $state<HTMLElement>();
     let accepted = $state(false);
     let receiptFiles = $state<FileList>();
-    let paymentRevision = $state(0);
+    let receiptRevision = $state(0);
     const receipt = $derived(receiptFiles?.[0]);
     let result = $state<Confirmation>();
     const waiting = $derived(status?.open && status.state === "waitlist");
@@ -169,7 +169,7 @@
         error = reviewNotice = "";
         accepted = false;
         receiptFiles = undefined;
-        paymentRevision++;
+        receiptRevision++;
         verifiedCodes = ["", ""];
         delegationNames = ["", ""];
         if (official) {
@@ -215,7 +215,7 @@
                 before.state !== next.state || changed) accepted = false;
             if (changed && receipt) {
                 receiptFiles = undefined;
-                paymentRevision++;
+                receiptRevision++;
             }
         }
         if (!next.paymentRequired) receiptFiles = undefined;
@@ -431,7 +431,8 @@
         const { participants, codes, preferences } = snapshot()!;
         const body = new FormData();
         body.set("payload", JSON.stringify({
-            edition: status.edition, participants, codes, preferences, startsOn: status.startsOn, waitlisted: waiting, amount: status.amount,
+            edition: status.edition, paymentRevision: status.paymentRevision, participants, codes, preferences,
+            startsOn: status.startsOn, waitlisted: waiting, amount: status.amount,
             rulesVersion: status.rulesVersion, consentVersion: status.consentVersion, consent: accepted
         }));
         if (paymentRequired && receipt) body.set("receipt", receipt);
@@ -741,10 +742,10 @@
                             <div class="form-card">
                                 {#if status.amount}
                                     <div class="amount"><span>Total de inscripción</span><strong>{money.format(status.amount / 100)} MXN</strong></div>
-                                    {#if paymentRevision && !receipt}
+                                    {#if receiptRevision && !receipt}
                                         <p class="message" role="status">Los datos de pago cambiaron. Verifica el importe y la cuenta de destino antes de volver a adjuntar tu comprobante.</p>
                                     {/if}
-                                    {#key paymentRevision}
+                                    {#key receiptRevision}
                                         <RegistrationReceipt requirements={status.requirements} instructions={status.instructions} clabe={status.clabe} bind:files={receiptFiles} />
                                     {/key}
                                 {:else}
