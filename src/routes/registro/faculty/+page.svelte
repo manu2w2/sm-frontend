@@ -3,7 +3,7 @@
     import type { Iso2 } from "intl-tel-input";
     import { registroConfig } from "#lib/data/registro.ts";
     import { facultyApi, facultyStatus, submitFaculty, type FacultyStatus } from "#lib/registration/faculty.ts";
-    import { validRegistrationStatus } from "#lib/registration/submission.ts";
+    import { readConfirmation, validRegistrationStatus, type Confirmation } from "#lib/registration/submission.ts";
     import RegistrationReceipt, { fileDescription } from "#lib/components/RegistrationReceipt.svelte";
     import RegistrationConsent from "#lib/components/RegistrationConsent.svelte";
     import RegistrationFolio from "#lib/components/RegistrationFolio.svelte";
@@ -46,7 +46,7 @@
     let reviewing = $state(false);
     let sending = $state(false);
     let error = $state("");
-    let received = $state("");
+    let received = $state<Confirmation>();
     let heading = $state<HTMLElement>();
     let errorBox = $state<HTMLElement>();
     const minimum = $derived(kind === "initial" ? initialMinimum : 1);
@@ -199,8 +199,9 @@
             const attempt = await registration.prepareSubmission(resetReview);
             if (!attempt) return;
             const result = await submitFaculty(body, attempt.key);
-            if (result.folio?.trim()) {
-                received = result.folio;
+            const confirmation = readConfirmation(result, true);
+            if (confirmation) {
+                received = confirmation;
                 await attempt.confirm();
                 await focusHeading();
             } else if (result.error === "review_changed") {
@@ -285,12 +286,12 @@
         <button type="button" onclick={load}>Volver a intentar</button>
     {:else if !status || loading}
         <p role="status"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Consultando la convocatoria…</p>
-    {:else if received}
+    {:else if received && status.open}
         <h2 class="thanks" tabindex="-1" bind:this={heading}>
             ¡Muchas gracias{kind === "initial" ? ", " + contact.firstName.trim() : ""}!
         </h2>
         <p>Recibimos tu solicitud y estamos revisando el pago.</p>
-        <RegistrationFolio folio={received} faculty />
+        <RegistrationFolio edition={status.edition} {...received} faculty />
         <p>Te invitamos a estar pendiente de tu correo. Enviaremos el acuse a {#if kind === "initial"}<strong>{contact.email}</strong>{:else}la dirección registrada en el alta{/if}.</p>
         <p>Cuando se apruebe el pago, cada integrante deberá completar su registro de delegaciones.</p>
         <a class="home" href="/">Volver al inicio</a>

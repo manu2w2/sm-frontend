@@ -21,7 +21,7 @@ export async function submitFaculty(body: FormData, key: string) {
     const response = await fetch(facultyApi + "/submit", {
         method: "POST", headers: { "Idempotency-Key": key }, body, signal: AbortSignal.timeout(45000)
     });
-    const result: { folio?: string; error?: string; field?: string; status?: FacultyStatus } = await response.json();
+    const result: { folio?: string; receivedOn?: string; error?: string; field?: string; status?: FacultyStatus } = await response.json();
     if (!response.ok && !result.error) throw new Error("unavailable");
     return result;
 }

@@ -4,7 +4,7 @@
     import { registroConfig } from "#lib/data/registro.ts";
     import { delegationApi, delegationRequest, delegationStatus, fields, levels, todayInMexico, yearsEarlier } from "#lib/registration/delegations.ts";
     import type { RegistrationStatus } from "#lib/registration/delegations.ts";
-    import { validConfirmation } from "#lib/registration/submission.ts";
+    import { readConfirmation, type Confirmation } from "#lib/registration/submission.ts";
     import SearchSelect from "#lib/components/SearchSelect.svelte";
     import { committeeOption, delegationOption } from "#lib/registration/preferenceOptions.ts";
     import RegistrationReceipt from "#lib/components/RegistrationReceipt.svelte";
@@ -74,7 +74,7 @@
     let receiptFiles = $state<FileList>();
     let paymentRevision = $state(0);
     const receipt = $derived(receiptFiles?.[0]);
-    let result = $state<{ folio: string; waitlisted: boolean }>();
+    let result = $state<Confirmation>();
     const waiting = $derived(status?.open && !status.hasCapacity);
     const options = $derived(status?.open ? status.options : []);
     const committees = $derived(new Map(options.map(option => [option.committee, option])));
@@ -423,10 +423,11 @@
         const attempt = await registration.prepareSubmission(resetReview);
         if (!attempt) return;
         try {
-            const confirmation = await delegationRequest("submit", {
+            const response = await delegationRequest("submit", {
                 method: "POST", headers: { "Idempotency-Key": attempt.key }, body
             });
-            if (!validConfirmation(confirmation, false)) throw new Error("unavailable");
+            const confirmation = readConfirmation(response, false);
+            if (!confirmation) throw new Error("unavailable");
             result = confirmation;
             await attempt.confirm();
             await tick();
@@ -512,13 +513,13 @@
 <RegistrationPage api={delegationApi} bind:this={registration} title="Registro de delegaciones" form="delegaciones" edition={status?.open ? status.edition : undefined}
     submitting={busy && step === 3} completed={!!result} unsaved={!!receipt || accepted} {snapshot} valid={validDraft} {restore} {resetForm}>
     {#if error}<p class="message problem" role="alert" tabindex="-1" bind:this={errorBox}>{error}</p>{/if}
-    {#if result}
+    {#if result && status?.open}
         <h2 class="thanks" tabindex="-1" bind:this={title}>
             {#if result.waitlisted}<i class="fa-solid fa-clock" aria-hidden="true"></i>{/if}
             ¡Muchas gracias, {new Intl.ListFormat("es").format(names)}!
         </h2>
         {#if !result.waitlisted}<p>Recibimos tu solicitud de registro.</p>{/if}
-        <RegistrationFolio folio={result.folio} waitlisted={result.waitlisted} />
+        <RegistrationFolio edition={status.edition} {...result} />
         <p>Te invitamos a estar pendiente de tu correo. {#if people === 1}Enviaremos el acuse a <strong>{participants[0].email}</strong>.{/if}</p>
         {#if !result.waitlisted}<p>El Comité Organizador te comunicará la asignación una vez confirmada.</p>{/if}
         <a class="home" href="/">Volver al inicio</a>

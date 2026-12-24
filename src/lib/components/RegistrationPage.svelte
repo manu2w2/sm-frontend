@@ -7,7 +7,7 @@
     import {
         draftChanges, draftPrefix, isCurrent, listDrafts, resolveDraft, saveDraft, temporaryReference, withDraftLock, writeDraft, type Draft
     } from "#lib/registration/drafts.ts";
-    import { submissionStatus } from "#lib/registration/submission.ts";
+    import { submissionStatus, type Confirmation } from "#lib/registration/submission.ts";
     import { focusField } from "#lib/registration/fieldValidation.ts";
     import "#lib/styles/our-spark-tokens.css";
     import "#lib/styles/our-spark-typography.css";
@@ -43,7 +43,7 @@
     let notice = $state("");
     let blocked = $state("");
     let checking = $state(false);
-    const recovered = $state<Record<string, { folio: string; waitlisted: boolean }>>({});
+    const recovered = $state<Record<string, Confirmation>>({});
     const unseen: Draft<Fields>[] = [];
     const confirmed = $derived(completed || !!recovered[key]);
     let region: HTMLDivElement;
@@ -372,7 +372,7 @@
         {#if notice}<p class={["message", { problem: pending }]} role={pending ? "alert" : "status"}>{notice}</p>{/if}
         {#each Object.entries(recovered) as [name, result] (name)}
             <h2>¡Muchas gracias! Recibimos tu solicitud de la edición {name.slice(prefix.length)}.</h2>
-            <RegistrationFolio folio={result.folio} waitlisted={result.waitlisted} faculty={form === "faculty"} />
+            <RegistrationFolio edition={name.slice(prefix.length)} {...result} faculty={form === "faculty"} />
         {/each}
         {#if recovered[key]}
             <a class="home" href="/">Volver al inicio</a>
