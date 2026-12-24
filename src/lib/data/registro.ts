@@ -12,12 +12,8 @@ const comprobanteMimeTypesByExtension: Record<string, readonly string[]> = {
     ".png": ["image/png"],
     ".jpg": ["image/jpeg", "image/jpg", "image/pjpeg"],
     ".jpeg": ["image/jpeg", "image/jpg", "image/pjpeg"],
-    ".webp": ["image/webp"],
-    ".heic": ["", "application/octet-stream", "image/heic", "image/heif", "image/heic-sequence"],
-    ".heif": ["", "application/octet-stream", "image/heif", "image/heic", "image/heif-sequence"]
+    ".webp": ["image/webp"]
 };
-
-const whatsappNumber = "529999033025";
 
 // Fuente única para los datos que cambian entre convocatorias y ediciones.
 export const registroConfig = {
@@ -40,12 +36,12 @@ export const registroConfig = {
         secretariaGeneral: "secretariageneral@smmun.com",
         contacto: "contacto@smmun.com",
         finanzas: "secretariadefinanzas@smmun.com",
-        reglamento: "secretariageneral.smmun@gmail.com",
         whatsapp: {
-            numero: whatsappNumber,
-            visible: "+52 999 903 3025",
+            numero: "529991110171",
             mensaje: whatsappMessage,
-            url: `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(whatsappMessage)}`
+            get url() {
+                return `https://wa.me/${this.numero}?text=${encodeURIComponent(this.mensaje)}`;
+            }
         }
     }
 } as const;

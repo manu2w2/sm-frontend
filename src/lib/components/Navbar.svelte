@@ -3,7 +3,7 @@
     import { onMount } from "svelte";
     import { registroConfig } from "#lib/data/registro.ts";
 
-    let { home = false }: { home?: boolean } = $props();
+    let { home = false, registration = false }: { home?: boolean; registration?: boolean } = $props();
 
     let menuButton: HTMLButtonElement;
     let menuOpen = $state(false);
@@ -66,6 +66,14 @@
                 </a>
             {/each}
         </div>
+
+        {#if registration}
+            <a class="registration-help" href={registroConfig.contactos.whatsapp.url} target="_blank" rel="noopener noreferrer"
+                aria-label="¿Dudas? ¡Contáctanos! Ayuda por WhatsApp en otra pestaña" title="Ayuda por WhatsApp">
+                <i class="fa-brands fa-whatsapp" aria-hidden="true"></i>
+                <span>¿Dudas? ¡Contáctanos!</span>
+            </a>
+        {/if}
 
         <button
             bind:this={menuButton}
@@ -233,6 +241,35 @@
         object-fit: contain;
     }
 
+    .registration-help {
+        position: fixed;
+        right: max(1rem, env(safe-area-inset-right));
+        bottom: max(1rem, env(safe-area-inset-bottom));
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: .5rem;
+        min-width: 3rem;
+        height: 3rem;
+        padding-inline: .75rem;
+        border-radius: 2rem;
+        background: var(--pink);
+        color: var(--navy);
+        box-shadow: 0 .25rem 1rem rgb(25 15 91 / 20%);
+        font-size: .875rem;
+        font-weight: 800;
+        text-decoration: none;
+        transition: background-color 180ms ease;
+    }
+
+    .registration-help i { width: 1em; font-size: 1.5rem; }
+    .registration-help:hover { background: var(--yellow); }
+    .registration-help:focus-visible { box-shadow: 0 0 0 3px var(--navy); }
+
+    @media (max-width: 32rem), (min-width: 1025px) and (max-width: 85rem) {
+        .registration-help span { display: none; }
+    }
+
     .hamburger,
     .mobile-menu {
         display: none;
@@ -260,6 +297,13 @@
         .desktop-links {
             display: none;
         }
+
+        .registration-help {
+            position: static;
+            margin-left: auto;
+        }
+
+        .menu-open .registration-help { visibility: hidden; }
 
         .hamburger {
             position: relative;

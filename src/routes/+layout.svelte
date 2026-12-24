@@ -13,6 +13,7 @@
     let prefersReducedMotion = $state(false);
 
     const isHome = $derived(page.url.pathname === "/");
+    const isRegistration = $derived(page.route.id === "/registro/delegaciones" || page.route.id === "/registro/faculty");
     const pageName = $derived(page.url.pathname === "/" ? "index" : page.url.pathname.replaceAll("/", "").replaceAll(" ", "-"));
     const canonicalUrl = $derived(`https://smmun.com${page.url.pathname}`);
     const socialImage = "https://smmun.com/assets/img/og_image.png";
@@ -50,10 +51,10 @@
     <meta name="twitter:image:alt" content={nombreEdicion}>
 </svelte:head>
 
-{#if page.route.id === "/registro/delegaciones" || page.route.id === "/registro/faculty"}
+{#if isRegistration}
     <a class="skip-registration" href="#registro">Saltar al registro</a>
 {/if}
-<Navbar home={isHome} />
+<Navbar home={isHome} registration={isRegistration} />
 
 <main class={[pageName, { "with-nav": !isHome }]}>
     {#key page.url.pathname}

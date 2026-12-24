@@ -1,6 +1,7 @@
 <script lang="ts">
     import { onMount, tick } from "svelte";
     import type { Iso2 } from "intl-tel-input";
+    import { registroConfig } from "#lib/data/registro.ts";
     import { facultyApi, facultyStatus, submitFaculty, type FacultyStatus } from "#lib/registration/faculty.ts";
     import { validRegistrationStatus } from "#lib/registration/submission.ts";
     import RegistrationReceipt, { fileDescription } from "#lib/components/RegistrationReceipt.svelte";
@@ -32,10 +33,12 @@
     let loadFailed = $state(false);
     let kind = $state<"initial" | "expansion">("initial");
     const emptyContact = () => Object.fromEntries(fields.map(([key]) => [key, ""]));
+    const initialMinimum = registroConfig.participantes.minimoDelegacionOficial;
+    const emptyRoster = (length: number) => Array.from({ length }, () => ({ name: "" }));
     let contact = $state<Record<string, string>>(emptyContact());
     let phoneCountry = $state<Iso2>();
     let folio = $state("");
-    let roster = $state(Array.from({ length: 4 }, () => ({ name: "" })));
+    let roster = $state(emptyRoster(initialMinimum));
     let receiptFiles = $state<FileList>();
     let receiptRevision = $state(0);
     const receipt = $derived(receiptFiles?.[0]);
@@ -46,7 +49,7 @@
     let received = $state("");
     let heading = $state<HTMLElement>();
     let errorBox = $state<HTMLElement>();
-    const minimum = $derived(kind === "initial" ? 4 : 1);
+    const minimum = $derived(kind === "initial" ? initialMinimum : 1);
     const total = $derived(status?.open ? money.format(status.unitAmount * roster.length / 100) : "");
 
     function snapshot() {
@@ -64,7 +67,7 @@
         if (!Array.isArray(data.names) || !data.names.every(name => typeof name === "string")) return false;
         if (data.kind === "expansion") return typeof data.folio === "string" && data.names.length >= 1;
 
-        return data.kind === "initial" && data.names.length >= 4
+        return data.kind === "initial" && data.names.length >= initialMinimum
             && validDraftFields(data.contact, fields.map(([id]) => id))
             && (data.phoneCountry === undefined || validPhoneCountry(data.phoneCountry));
     }
@@ -89,7 +92,7 @@
         contact = emptyContact();
         phoneCountry = undefined;
         folio = "";
-        roster = Array.from({ length: 4 }, () => ({ name: "" }));
+        roster = emptyRoster(initialMinimum);
         resetReview();
     }
 
@@ -124,7 +127,7 @@
             return;
         }
         kind = next;
-        roster = Array.from({ length: next === "initial" ? 4 : 1 }, () => ({ name: "" }));
+        roster = emptyRoster(minimum);
         error = "";
         accepted = false;
         clearReceipt();
@@ -329,7 +332,7 @@
                 </div>
             {/if}
             <fieldset class="form-card"><legend>{kind === "initial" ? "Integrantes previstos" : "Integrantes adicionales"}</legend>
-                <p>{kind === "initial" ? "Mínimo 4 personas." : "Incluye únicamente a las personas que deseas añadir."}</p>
+                <p>{kind === "initial" ? `Mínimo ${minimum} personas.` : "Incluye únicamente a las personas que deseas añadir."}</p>
                 {#each roster as member, i (member)}
                     <div class="member">
                         <label>Nombre completo - Integrante {i + 1}<input id={"member-" + i} autocomplete={`section-member${i} name`} bind:value={member.name}
