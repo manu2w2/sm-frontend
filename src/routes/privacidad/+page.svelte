@@ -40,7 +40,8 @@
         <section>
             <h2>Para qué se utilizan</h2>
             <p>Para tramitar y confirmar tu inscripción, asignar comités y delegaciones, comunicar información del evento, verificar pagos, y contactar a la persona indicada ante una emergencia.</p>
-            <p>La información de salud es voluntaria: puedes dejar el campo vacío y completar el registro. El registro no incluye una suscripción a publicidad ni autoriza publicar tus datos personales.</p>
+            <p>La información de salud es voluntaria: puedes dejar el campo vacío y completar el registro.</p>
+            <p>El registro no incluye una suscripción a publicidad. Durante el evento podrán realizarse fotografías y grabaciones con fines de documentación, difusión institucional y promoción del SMMUN. El uso de tu imagen y voz estará sujeto a las autorizaciones correspondientes.</p>
         </section>
         <section>
             <h2>Dónde se guardan y quién puede acceder</h2>

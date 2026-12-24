@@ -2,7 +2,7 @@ import { validRegistrationStatus } from "./submission.ts";
 
 export type FacultyStatus = { open: false } | {
     open: true; edition: string; unitAmount: number; instructions: string; clabe?: string | null;
-    facultyRulesUrl?: string | null; privacyUrl: string;
+    privacyUrl: string;
 };
 
 export const facultyApi = import.meta.env.VITE_FACULTY_API_URL?.replace(/\/$/, "");

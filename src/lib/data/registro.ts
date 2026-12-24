@@ -36,6 +36,8 @@ export const registroConfig = {
         secretariaGeneral: "secretariageneral@smmun.com",
         contacto: "contacto@smmun.com",
         finanzas: "secretariadefinanzas@smmun.com",
+        vinculacion: "vinculacion@smmun.com",
+        reglamento: "secretariageneral.smmun@gmail.com",
         whatsapp: {
             numero: "529991110171",
             mensaje: whatsappMessage,

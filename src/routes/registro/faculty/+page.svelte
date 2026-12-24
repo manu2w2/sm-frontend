@@ -350,7 +350,7 @@
                 <div class="amount"><span>{roster.length} × {money.format(status.unitAmount / 100)} por persona</span><strong>{total} MXN</strong></div>
                 {#key receiptRevision}<RegistrationReceipt instructions={status.instructions} clabe={status.clabe} bind:files={receiptFiles} />{/key}
             </fieldset>
-            {#key kind}<RegistrationConsent bind:accepted rulesUrl={status.facultyRulesUrl} />{/key}
+            {#key kind}<RegistrationConsent bind:accepted rulesUrl="/registro/faculty/reglamento/#desde-registro" />{/key}
             <div class="actions"><button type="submit">Revisar solicitud</button></div>
         </form>
         {#if reviewing}
