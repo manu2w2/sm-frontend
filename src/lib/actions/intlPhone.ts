@@ -2,6 +2,14 @@ import intlTelInput, { type Iso2 } from "intl-tel-input";
 import { es } from "intl-tel-input/locale";
 import { showFieldError } from "#lib/registration/fieldValidation.ts";
 
+let phoneUtils: Promise<boolean> | undefined;
+
+// La biblioteca solo intenta cargar las utilidades una vez por página, incluso si falla.
+export function loadPhoneUtils() {
+    return phoneUtils ??= intlTelInput.attachUtils(() => import("intl-tel-input/utils"))
+        .then(() => !!intlTelInput.utils, () => false);
+}
+
 export function formatPhone(number: string) {
     return intlTelInput.utils?.formatNumber(number, undefined, "INTERNATIONAL") || number;
 }
@@ -10,7 +18,6 @@ export function formatPhone(number: string) {
 export function intlPhone(node: HTMLInputElement, country: Iso2 | undefined, onNumber: (number: string, country?: Iso2) => void) {
     // Inicializar intl
     const intl = intlTelInput(node, {
-        loadUtils: () => import("intl-tel-input/utils"),
         initialCountry: country ?? "mx",
         // El modo estricto puede recortar un número pegado según el país anterior.
         strictMode: false,
@@ -41,11 +48,9 @@ export function intlPhone(node: HTMLInputElement, country: Iso2 | undefined, onN
     node.addEventListener("input", validarCelular);
     node.addEventListener("countrychange", refreshPhone);
     validarCelular();
-    intl.promise.then(() => {
-        ready = true;
-        refreshPhone();
-    }, () => {
-        loadingMessage = "No se pudo validar el teléfono. Recarga la página.";
+    loadPhoneUtils().then(loaded => {
+        ready = loaded;
+        if (!loaded) loadingMessage = "No se pudo validar el teléfono. Recarga la página.";
         refreshPhone();
     });
 

@@ -11,7 +11,7 @@
     import RegistrationReceipt from "#lib/components/RegistrationReceipt.svelte";
     import RegistrationConsent from "#lib/components/RegistrationConsent.svelte";
     import RegistrationFolio from "#lib/components/RegistrationFolio.svelte";
-    import { formatPhone } from "#lib/actions/intlPhone.ts";
+    import { formatPhone, loadPhoneUtils } from "#lib/actions/intlPhone.ts";
     import RegistrationPhone from "#lib/components/RegistrationPhone.svelte";
     import { fieldValidation, focusField, showFieldError, validateForm, validDraftFields, validPhoneCountry } from "#lib/registration/fieldValidation.ts";
     import { money, paymentChanged, type Availability } from "#lib/registration/status.ts";
@@ -35,7 +35,7 @@
     const empty = (): Person => Object.fromEntries([...fields.map(([key]) => [key, ""]), ["otherLevel", ""]]);
     const messages: Record<string, string> = {
         invalid_codes: "Verifica que los códigos estén vigentes. En una codelegación, deben ser distintos y corresponder a la misma delegación oficial.",
-        get invalid_receipt() { return status?.open ? "Adjunta un archivo " + receiptHint(status.requirements) : "Revisa tu comprobante."; },
+        get invalid_receipt() { return status?.open ? "No se pudo validar el comprobante. Adjunta otro archivo " + receiptHint(status.requirements) : "Revisa tu comprobante."; },
         too_large: "El envío supera el tamaño permitido. Revisa el archivo adjunto.",
         receipt_required: "Verifica si corresponde adjuntar un comprobante de pago.",
         preferences_changed: "El catálogo se actualizó. Revisa las preferencias seleccionadas.",
@@ -77,6 +77,7 @@
     let accepted = $state(false);
     let receiptFiles = $state<FileList>();
     let receiptRevision = $state(0);
+    let paymentUpdated = $state(false);
     const receipt = $derived(receiptFiles?.[0]);
     let result = $state<Confirmation>();
     const waiting = $derived(status?.open && status.state === "waitlist");
@@ -91,7 +92,8 @@
     const paymentRequired = $derived(status?.open && status.paymentRequired);
 
     function snapshot() {
-        const active = participants.slice(0, people);
+        const active = participants.slice(0, people).map(person =>
+            person.level === "Otro equivalente" ? person : { ...person, otherLevel: "" });
         if (!step && people === 1 && !official && !Object.values(active[0]).some(Boolean)
             && !preferences.some(choice => choice.committee)) return;
 
@@ -137,11 +139,7 @@
     }
 
     async function restore(data: DelegationDraft) {
-        if (data.step > 1 && !data.official) {
-            // attachUtils también devuelve null si ya falló la carga en esta página.
-            await intlTelInput.attachUtils(() => import("intl-tel-input/utils")).catch(() => null);
-            if (!intlTelInput.utils) throw new Error("phone_validation_unavailable");
-        }
+        if (data.step > 1 && !data.official && !await loadPhoneUtils()) throw new Error("phone_validation_unavailable");
 
         const discarded = await load(data);
         if (!availability?.open) return;
@@ -167,12 +165,17 @@
         if (step > 1 && (official || !data.participants.every(completeParticipant))) step = 1;
     }
 
+    function clearReceipt() {
+        receiptFiles = undefined;
+        receiptRevision++;
+        paymentUpdated = false;
+    }
+
     function resetReview() {
         editing = undefined;
         error = reviewNotice = "";
         accepted = false;
-        receiptFiles = undefined;
-        receiptRevision++;
+        clearReceipt();
         verifiedCodes = ["", ""];
         delegationNames = ["", ""];
         if (official) {
@@ -205,7 +208,7 @@
         const before = status;
         status = next;
         if (!next.open) {
-            receiptFiles = undefined;
+            clearReceipt();
             if (!draft) await go(0);
             // Si falla la consulta general, conserva el cierre de la modalidad y permite elegir otra.
             void loadAvailability().catch(() => {});
@@ -217,8 +220,8 @@
             if (before.rulesVersion !== next.rulesVersion || before.consentVersion !== next.consentVersion ||
                 before.state !== next.state || changed) accepted = false;
             if (changed && receipt) {
-                receiptFiles = undefined;
-                receiptRevision++;
+                clearReceipt();
+                paymentUpdated = next.paymentRequired;
             }
         }
         if (!next.paymentRequired) receiptFiles = undefined;
@@ -449,14 +452,14 @@
             return;
         }
         const code = response.error;
-        if (["review_changed", "preferences_changed", "closed"].includes(code)) {
+        if (["review_changed", "preferences_changed", "closed", "ineligible"].includes(code)) {
             accepted = false;
             const discarded = await load().catch(async failure => {
-                await go(2);
+                await go(code === "ineligible" ? 0 : 2);
                 throw failure;
             });
             if (!status?.open) return;
-            if (!participants.slice(0, people).every(eligible)) {
+            if (code === "ineligible" || !participants.slice(0, people).every(eligible)) {
                 await go(1);
                 throw new Error("ineligible");
             }
@@ -466,7 +469,9 @@
             }
             reviewNotice = messages[code];
             await go(validPreferences() ? 3 : 2);
-        } else if (["invalid_codes", "invalid_field", "ineligible"].includes(code)) {
+        } else if (code === "invalid_receipt") {
+            clearReceipt();
+        } else if (["invalid_codes", "invalid_field"].includes(code)) {
             if (code === "invalid_codes") verifiedCodes = ["", ""];
             await go(1);
         }
@@ -736,7 +741,7 @@
                             <div class="form-card">
                                 {#if status.amount}
                                     <div class="amount"><span>Total de inscripción</span><strong>{money.format(status.amount / 100)} MXN</strong></div>
-                                    {#if receiptRevision && !receipt}
+                                    {#if paymentUpdated && !receipt}
                                         <p class="message" role="status">Los datos de pago cambiaron. Verifica el importe y la cuenta de destino antes de volver a adjuntar tu comprobante.</p>
                                     {/if}
                                     {#key receiptRevision}

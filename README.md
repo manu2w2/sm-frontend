@@ -12,7 +12,7 @@ La infraestructura, backend, CI/CD y servicios en la nube se administran en [`br
 
 ## Desarrollo
 
-Requiere Node.js `^20.19.0` o `>=22.12.0`.
+Requiere Node.js `^22.17.0` o `>=24.0.0`.
 
 ```bash
 npm ci

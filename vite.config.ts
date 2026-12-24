@@ -63,11 +63,11 @@ export default defineConfig(({ mode }) => ({
                     "default-src": ["self"],
                     "base-uri": ["self"],
                     "object-src": ["none"],
-                    "script-src": ["self", "https://w.behold.so", "https://static.cloudflareinsights.com"],
+                    "script-src": ["self"],
                     "style-src": ["self", "unsafe-inline"],
                     "img-src": ["self", "data:", "https:"],
                     "font-src": ["self", "data:"],
-                    "connect-src": ["self", "https://*.behold.so", "https://cloudflareinsights.com", ...registrationOrigins(mode)],
+                    "connect-src": ["self", "https://feeds.behold.so", ...registrationOrigins(mode)],
                     "frame-src": ["https://script.google.com", "https://*.googleusercontent.com"]
                 }
             }

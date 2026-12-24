@@ -1,5 +1,5 @@
 <script lang="ts">
-    import BeholdWidget from "@behold/svelte";
+    import InstagramFeed from "#lib/components/InstagramFeed.svelte";
     import { nombreEdicion, siteConfig } from "#lib/data/site.ts";
 
     const websiteStructuredData = {
@@ -67,9 +67,7 @@
         <span class="eyebrow">@smmunoficial</span>
         <h2>Conecta con nuestra comunidad</h2>
     </div>
-    <div class="behold-container">
-        <BeholdWidget feedId="Lf9sgrB1b0m8PfiPiGH1" />
-    </div>
+    <InstagramFeed />
 </section>
 
 <style>
@@ -292,6 +290,7 @@
 
     .instagram-section {
         padding: clamp(5rem, 8vw, 8rem) 5vw;
+        text-align: center;
         background:
             radial-gradient(circle at 10% 0%, rgba(103, 227, 255, 0.14), transparent 30%),
             linear-gradient(180deg, #f7f8ff, #ffffff);
@@ -300,7 +299,6 @@
     .section-heading {
         max-width: 53rem;
         margin: 0 auto 3.5rem;
-        text-align: center;
     }
 
     .eyebrow {
@@ -317,12 +315,6 @@
         font-family: "Binate", "Raleway", sans-serif;
         font-size: clamp(2.2rem, 5vw, 4.8rem);
         line-height: 1;
-    }
-
-    .behold-container {
-        width: min(100%, 1480px);
-        min-height: 16rem;
-        margin: 0 auto;
     }
 
     @media (max-width: 820px) {

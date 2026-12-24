@@ -28,14 +28,15 @@
         <section>
             <h2>Qué datos recoge el registro</h2>
             <ul>
-                <li>Nombre, apellidos, pronombres, correo electrónico, edad, teléfono y escuela o institución.</li>
+                <li>Nombre, apellidos, fecha de nacimiento, correo electrónico, teléfono, escuela y nivel educativo.</li>
                 <li>Los registros realizados con versiones anteriores del formulario pueden incluir una matrícula. El formulario actual ya no solicita ese dato.</li>
                 <li>Nombre, parentesco y teléfono de tu contacto de emergencia.</li>
-                <li>Modalidad de delegación y, cuando corresponde, nombre y correo de la persona Faculty o asesora.</li>
+                <li>Modalidad de participación y, cuando corresponda, código individual de registro.</li>
+                <li>En el registro de faculty, institución, nombre, cargo y datos de contacto de la persona asesora, así como los nombres y apellidos de los integrantes de la delegación.</li>
                 <li>Preferencias de comités y delegaciones, folio y datos necesarios para identificar tu solicitud.</li>
                 <li>Cuando corresponde pagar: importe y comprobante de pago, que puede incluir datos personales y financieros de quien realizó el pago. No adjuntes información ajena a la comprobación del pago.</li>
             </ul>
-            <p>El campo de alergias o condiciones médicas es opcional. La información de salud que decidas proporcionar es un dato personal sensible y se utilizará para prever necesidades de atención y actuar ante emergencias relacionadas con el evento.</p>
+            <p>El campo de necesidades específicas es opcional. La información de salud que decidas proporcionar es un dato personal sensible y se utilizará para prever necesidades de atención y actuar ante emergencias relacionadas con el evento.</p>
             <p>Si proporcionas datos de tu contacto de emergencia, Faculty o de quien realizó el pago, informa a esa persona sobre este aviso y asegúrate de contar con autorización para compartirlos.</p>
         </section>
         <section>
@@ -46,9 +47,10 @@
         </section>
         <section>
             <h2>Dónde se guardan y quién puede acceder</h2>
-            <p>El registro utiliza Google Apps Script y Google Sheets para procesar y guardar los datos, y Google Drive para almacenar los comprobantes. Estos servicios son prestados por Google y pueden procesar información fuera de México. Puedes consultar la <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">política de privacidad de Google</a>.</p>
-            <p>El acceso debe limitarse a las personas de la organización que necesiten gestionar inscripciones, pagos, validación universitaria o atención de emergencias. Los comprobantes no se publican mediante enlaces de acceso abierto.</p>
-
+            <p>Usamos <a href="https://supabase.com/privacy" target="_blank" rel="noopener noreferrer">Supabase</a> para procesar las solicitudes y guardar los datos del registro, incluida la información de salud que decidas compartir. Los comprobantes de pago se guardan en un espacio privado de Supabase Storage y no se publican mediante enlaces de acceso abierto.</p>
+            <p>El personal autorizado del Comité Organizador utiliza un panel alojado en <a href="https://vercel.com/legal/privacy-notice" target="_blank" rel="noopener noreferrer">Vercel</a>. El acceso debe limitarse a quienes necesiten gestionar inscripciones, asignaciones, pagos o emergencias.</p>
+            <p>Usamos <a href="https://resend.com/legal/privacy-policy" target="_blank" rel="noopener noreferrer">Resend</a> para enviar acuses, asignaciones y códigos de registro. Este servicio procesa la dirección de correo de destino y el contenido de cada mensaje.</p>
+            <p>Estos proveedores pueden procesar datos fuera de México. Los enlaces anteriores llevan a sus avisos de privacidad.</p>
         </section>
         <section>
             <h2>Conservación</h2>

@@ -143,10 +143,18 @@
         clearReceipt();
     }
 
+    async function addMember() {
+        roster.push(emptyMember());
+        resetReview();
+        await tick();
+        document.getElementById("member-" + (roster.length - 1))?.focus();
+    }
+
     async function removeMember(index: number) {
         const name = fullName(roster[index]);
         if (!window.confirm(`¿Quieres quitar a ${name || "la persona #" + (index + 1)} de la lista de integrantes?`)) return;
         roster.splice(index, 1);
+        resetReview();
         await tick();
         document.getElementById("member-" + Math.min(index, roster.length - 1))?.focus();
     }
@@ -356,7 +364,7 @@
                         {/if}
                     </div>
                 {/each}
-                <button class="secondary" type="button" onclick={async () => { roster.push(emptyMember()); await tick(); document.getElementById("member-" + (roster.length - 1))?.focus(); }}>Añadir integrante</button>
+                <button class="secondary" type="button" onclick={addMember}>Añadir integrante</button>
             </fieldset>
             <fieldset class="form-card"><legend>{kind === "initial" ? "Pago colectivo" : "Pago complementario"}</legend>
                 <div class="amount"><span>{roster.length} × {money.format(status.unitAmount / 100)} por persona</span><strong>{total} MXN</strong></div>

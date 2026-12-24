@@ -31,7 +31,7 @@ export async function delegationAvailability(): Promise<Availability> {
 
 export function validDelegationStatus(value: unknown): value is RegistrationStatus {
     const status = value as RegistrationStatus;
-    if (!validRegistrationStatus(status)) return false;
+    if (!validRegistrationStatus(status, status?.open && status.paymentRequired)) return false;
     if (!status.open) return true;
 
     if (typeof status.startsOn !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(status.startsOn)
@@ -68,9 +68,15 @@ export const fields = [
 ] as const;
 export const levels = ["Secundaria", "Preparatoria/bachillerato", "Técnico superior universitario",
     "Universidad/licenciatura", "Maestría", "Doctorado", "Otro equivalente"];
-export const todayInMexico = () => new Intl.DateTimeFormat("en-CA", {
+const meridaDate = new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Merida", year: "numeric", month: "2-digit", day: "2-digit"
-}).format(new Date());
+});
+
+export function todayInMexico() {
+    const parts = meridaDate.formatToParts(new Date());
+    const { year, month, day } = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+    return `${year}-${month}-${day}`;
+}
 
 export function birthDateRange(startsOn: string, minAge: number, maxAge: number | null) {
     function cutoff(years: number, followingDay = false) {

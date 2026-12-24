@@ -21,11 +21,12 @@ export function validAvailability(value: unknown): value is Availability {
         && status.edition === siteConfig.edicion;
 }
 
-export function validRegistrationStatus(status: Open | Closed) {
+export function validRegistrationStatus(status: Open | Closed, paymentRequired = true) {
     if (!validAvailability(status)) return false;
     if (!status.open) return true;
     return typeof status.instructions === "string" && typeof status.privacyUrl === "string"
-        && (status.paymentRevision === undefined || (typeof status.paymentRevision === "string" && !!status.paymentRevision.trim()))
+        && (status.paymentRevision === undefined ? !paymentRequired
+            : typeof status.paymentRevision === "string" && !!status.paymentRevision.trim())
         && validReceiptRequirements(status.requirements);
 }
 

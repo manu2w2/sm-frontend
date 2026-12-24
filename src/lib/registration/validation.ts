@@ -6,6 +6,18 @@ const receiptTypes: Record<string, readonly string[]> = {
     "webp": ["image/webp"]
 };
 
+export function registrationDocumentUrl(value: unknown) {
+    const url = typeof value === "string" ? value.trim() : "";
+    if (/^\/(?!\/)[^\\\s]+$/.test(url)) return url;
+    if (!/^https?:\/\/\S+$/i.test(url)) return "";
+    try {
+        new URL(url);
+        return url;
+    } catch {
+        return "";
+    }
+}
+
 export function isValidEmail(value: string): boolean {
     const email = value.trim();
     if (email.length > 254) return false;
