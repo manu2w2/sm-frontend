@@ -4,7 +4,7 @@
     import { siteConfig } from "#lib/data/site.ts";
     import { delegationApi, delegationAvailability, delegationRequest, delegationStatus, fields, levels, todayInMexico, birthDateRange } from "#lib/registration/delegations.ts";
     import type { RegistrationStatus } from "#lib/registration/delegations.ts";
-    import { readConfirmation, type Confirmation } from "#lib/registration/submission.ts";
+    import type { Confirmation } from "#lib/registration/submission.ts";
     import SearchSelect from "#lib/components/SearchSelect.svelte";
     import CommitteeCarousel from "#lib/components/CommitteeCarousel.svelte";
     import { committeeOption, delegationOptions } from "#lib/registration/preferenceOptions.ts";
@@ -36,6 +36,7 @@
     const messages: Record<string, string> = {
         invalid_codes: "Verifica que los códigos estén vigentes. En una codelegación, deben ser distintos y corresponder a la misma delegación oficial.",
         get invalid_receipt() { return status?.open ? "Adjunta un archivo " + receiptHint(status.requirements) : "Revisa tu comprobante."; },
+        too_large: "El envío supera el tamaño permitido. Revisa el archivo adjunto.",
         receipt_required: "Verifica si corresponde adjuntar un comprobante de pago.",
         preferences_changed: "El catálogo se actualizó. Revisa las preferencias seleccionadas.",
         preferences_removed: "El catálogo cambió y se quitaron las opciones que ya no están disponibles. Revisa tus preferencias antes de continuar.",
@@ -43,6 +44,8 @@
         ineligible: "Verifica que la fecha de nacimiento de cada participante cumpla el requisito de edad.",
         invalid_field: "Completa o corrige los datos de cada participante.",
         invalid_submission: "Revisa los datos y la aceptación del reglamento antes de volver a enviar la solicitud.",
+        upload_failed: "No se pudo guardar el comprobante. Vuelve a intentarlo.",
+        submission_rejected: "No se registró tu solicitud. Revisa los datos antes de volver a enviarla.",
         rate_limited: "Se alcanzó el límite de intentos. Vuelve a intentarlo en un minuto.",
         closed: "El Comité Organizador cerró el registro de delegaciones.",
     };
@@ -436,47 +439,38 @@
             rulesVersion: status.rulesVersion, consentVersion: status.consentVersion, consent: accepted
         }));
         if (paymentRequired && receipt) body.set("receipt", receipt);
-        const attempt = await registration.prepareSubmission(resetReview);
-        if (!attempt) return;
-        try {
-            const response = await delegationRequest("submit", {
-                method: "POST", headers: { "Idempotency-Key": attempt.key }, body
-            });
-            const confirmation = readConfirmation(response, false);
-            if (!confirmation) throw new Error("unavailable");
-            result = confirmation;
-            await attempt.confirm();
+        const response = await registration.submit(body, resetReview);
+        if (!response) return;
+        if (response.confirmation) {
+            result = response.confirmation;
+            await response.confirm();
             await tick();
             if (title) focusField(title);
-        } catch (failure) {
-            const code = failure instanceof Error ? failure.message : "";
-            if (["rate_limited", "review_changed", "preferences_changed", "closed", "invalid_codes", "invalid_field",
-                "invalid_receipt", "receipt_required", "invalid_submission", "ineligible"].includes(code)) {
-                if (!await attempt.reject()) return;
-                if (["review_changed", "preferences_changed", "closed"].includes(code)) {
-                    accepted = false;
-                    const discarded = await load().catch(async failure => {
-                        await go(2);
-                        throw failure;
-                    });
-                    if (!status?.open) return;
-                    if (!participants.slice(0, people).every(eligible)) {
-                        await go(1);
-                        throw new Error("ineligible");
-                    }
-                    if (discarded) {
-                        await go(2);
-                        throw new Error("preferences_removed");
-                    }
-                    reviewNotice = messages[code];
-                    await go(validPreferences() ? 3 : 2);
-                } else if (["invalid_codes", "invalid_field", "ineligible"].includes(code)) {
-                    if (code === "invalid_codes") verifiedCodes = ["", ""];
-                    await go(1);
-                }
-            }
-            throw failure;
+            return;
         }
+        const code = response.error;
+        if (["review_changed", "preferences_changed", "closed"].includes(code)) {
+            accepted = false;
+            const discarded = await load().catch(async failure => {
+                await go(2);
+                throw failure;
+            });
+            if (!status?.open) return;
+            if (!participants.slice(0, people).every(eligible)) {
+                await go(1);
+                throw new Error("ineligible");
+            }
+            if (discarded) {
+                await go(2);
+                throw new Error("preferences_removed");
+            }
+            reviewNotice = messages[code];
+            await go(validPreferences() ? 3 : 2);
+        } else if (["invalid_codes", "invalid_field", "ineligible"].includes(code)) {
+            if (code === "invalid_codes") verifiedCodes = ["", ""];
+            await go(1);
+        }
+        throw new Error(code);
     }
 </script>
 

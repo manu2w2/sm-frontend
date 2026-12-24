@@ -16,14 +16,36 @@ export function readConfirmation(result: unknown, faculty: boolean): Confirmatio
     return { folio: result.folio, waitlisted, receivedOn };
 }
 
+export async function submitRegistration(api: string, key: string, body: FormData, faculty: boolean) {
+    const response = await fetch(api + "/submit", {
+        method: "POST", headers: { "Idempotency-Key": key }, body,
+        signal: AbortSignal.timeout(faculty ? timeout.facultySubmit : timeout.delegation)
+    });
+    const result: { state?: unknown; error?: unknown; folio?: unknown; field?: unknown; status?: unknown } = await response.json();
+    if ([200, 201].includes(response.status) && !result?.error && !result?.state) {
+        const confirmation = readConfirmation(result, faculty);
+        if (confirmation) return { confirmation };
+    }
+    if (response.status >= 400 && response.status < 500 && response.status !== 429
+        && result?.state === "rejected" && typeof result.error === "string" && result.error.trim()
+        && result.error !== "key_conflict" && result.error !== "rate_limited" && !("folio" in result)) {
+        return { error: result.error, field: typeof result.field === "string" ? result.field : undefined,
+            status: result.status };
+    }
+    if (result?.error === "key_conflict") return { notice: "Esta referencia corresponde a otros datos. Consulta el estado del envío original y comunícate con el Comité Organizador antes de enviar otra solicitud." };
+    if (response.status === 429) return { notice: "Espera un minuto antes de consultar el estado de tu solicitud." };
+    return { notice: "Aún no pudimos confirmar tu solicitud. Consulta el estado del envío en unos momentos." };
+}
+
 export async function submissionStatus(api: string | undefined, key: string, faculty: boolean): Promise<SubmissionStatus> {
     if (!api) throw new Error("unavailable");
     const response = await fetch(api + "/submission-status", {
         method: "POST", headers: { "Idempotency-Key": key }, cache: "no-store", signal: AbortSignal.timeout(timeout.status)
     });
-    if (!response.ok) throw new Error("unavailable");
+    if (response.status !== 200) throw new Error("unavailable");
     const result = await response.json();
-    if (result?.state === "pending" || result?.state === "rejected") return result;
+    if (result?.error) throw new Error("unavailable");
+    if (result?.state === "pending" || (result?.state === "rejected" && !("folio" in result))) return result;
     if (result?.state === "received") {
         const confirmation = readConfirmation(result, faculty);
         if (confirmation) return { state: "received", ...confirmation };

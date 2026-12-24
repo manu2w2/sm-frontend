@@ -28,16 +28,6 @@ export async function facultyStatus(): Promise<FacultyStatus> {
     return status;
 }
 
-export async function submitFaculty(body: FormData, key: string) {
-    if (import.meta.env?.VITE_ENABLE_REGISTRATION !== "true" || !facultyApi) throw new Error("unavailable");
-    const response = await fetch(facultyApi + "/submit", {
-        method: "POST", headers: { "Idempotency-Key": key }, body, signal: AbortSignal.timeout(timeout.facultySubmit)
-    });
-    const result: { folio?: string; receivedOn?: string; error?: string; field?: string; status?: FacultyStatus } = await response.json();
-    if (!response.ok && !result.error) throw new Error("unavailable");
-    return result;
-}
-
 export type Fees = {
     edition: string; individual: number | null; codelegation: number | null;
     officialPerPerson: number | null; minRosterSize: number;

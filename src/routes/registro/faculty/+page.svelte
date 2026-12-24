@@ -3,8 +3,8 @@
     import type { Iso2 } from "intl-tel-input";
     import { money, paymentChanged } from "#lib/registration/status.ts";
     import { receiptHint, validateReceipt } from "#lib/registration/validation.ts";
-    import { facultyApi, facultyStatus, submitFaculty, validFacultyStatus, type FacultyStatus } from "#lib/registration/faculty.ts";
-    import { readConfirmation, type Confirmation } from "#lib/registration/submission.ts";
+    import { facultyApi, facultyStatus, validFacultyStatus, type FacultyStatus } from "#lib/registration/faculty.ts";
+    import type { Confirmation } from "#lib/registration/submission.ts";
     import RegistrationReceipt, { fileDescription } from "#lib/components/RegistrationReceipt.svelte";
     import RegistrationConsent from "#lib/components/RegistrationConsent.svelte";
     import RegistrationFolio from "#lib/components/RegistrationFolio.svelte";
@@ -25,7 +25,8 @@
         invalid_roster: "Completa el nombre de cada integrante.",
         invalid_contact: "Revisa los datos de contacto.",
         invalid_submission: "Revisa los datos y la aceptación del reglamento antes de volver a enviar la solicitud.",
-        rate_limited: "Espera un minuto antes de volver a enviar.",
+        upload_failed: "No se pudo guardar el comprobante. Vuelve a intentarlo.",
+        submission_rejected: "No se registró tu solicitud. Revisa los datos antes de volver a enviarla.",
         too_large: "El envío supera el tamaño permitido. Revisa el archivo adjunto."
     };
     let status = $state<FacultyStatus>();
@@ -209,16 +210,13 @@
                 ...(kind === "initial" ? { contact } : { folio: folio.trim() })
             }));
             body.set("receipt", receipt);
-            const attempt = await registration.prepareSubmission(resetReview);
-            if (!attempt) return;
-            const result = await submitFaculty(body, attempt.key);
-            const confirmation = readConfirmation(result, true);
-            if (confirmation) {
-                received = confirmation;
-                await attempt.confirm();
+            const result = await registration.submit(body, resetReview);
+            if (!result) return;
+            if (result.confirmation) {
+                received = result.confirmation;
+                await result.confirm();
                 await focusHeading();
             } else if (result.error === "review_changed") {
-                if (!await attempt.reject()) return;
                 reviewing = false;
                 accepted = false;
                 const next = result.status;
@@ -237,16 +235,14 @@
                     ? "Los datos de pago cambiaron. Verifica el importe y la cuenta de destino antes de volver a adjuntar tu comprobante."
                     : "Cambió la configuración. Revisa la tarifa, el total y el reglamento antes de continuar.");
             } else if (result.error === "closed") {
-                if (!await attempt.reject()) return;
                 status = { open: false, state: "closed" };
                 await focusHeading();
             } else if (result.error && Object.hasOwn(messages, result.error)) {
-                if (!await attempt.reject()) return;
-                reviewing = result.error === "rate_limited";
-                if (!reviewing) accepted = false;
+                reviewing = false;
+                accepted = false;
                 const field = result.field || ({ invalid_folio: "folio", invalid_receipt: "receipt" } as Record<string,string>)[result.error];
                 await showError(messages[result.error], field);
-            } else throw new Error("unavailable");
+            } else await showError(messages.submission_rejected);
         } catch {
             await showError("No pudimos completar el envío. Revisa el estado de tu solicitud antes de volver a enviarla.");
         } finally {

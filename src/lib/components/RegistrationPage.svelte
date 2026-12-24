@@ -7,7 +7,7 @@
     import {
         draftChanges, draftHours, draftPrefix, isCurrent, listDrafts, resolveDraft, saveDraft, temporaryReference, withDraftLock, writeDraft, type Draft
     } from "#lib/registration/drafts.ts";
-    import { submissionStatus, type Confirmation } from "#lib/registration/submission.ts";
+    import { submitRegistration, submissionStatus, type Confirmation } from "#lib/registration/submission.ts";
     import { focusField } from "#lib/registration/fieldValidation.ts";
     import "#lib/styles/our-spark-tokens.css";
     import "#lib/styles/our-spark-typography.css";
@@ -162,10 +162,10 @@
         await resolveDraft(draft, visible ? "received" : "unseen");
     }
 
-    export async function prepareSubmission(onRejected: () => void) {
+    export async function submit(body: FormData, onRejected: () => void) {
         const name = key;
         const data = snapshot();
-        if (!data || !edition || pending || confirmed || saved?.submitted) return;
+        if (!api || !data || !edition || pending || confirmed || saved?.submitted) return;
         notice = "";
         returnToForm = undefined;
         const attempt = await withDraftLock(name, storage => {
@@ -194,28 +194,28 @@
             return;
         }
 
-        return {
-            key: attempt.revision,
-            async confirm() {
+        const result = await submitRegistration(api, attempt.revision, body, form === "faculty")
+            .catch(() => ({ notice: "Se interrumpió el envío. Consulta el estado de tu solicitud antes de volver a enviarla." }));
+        if (result.notice !== undefined) {
+            notice = result.notice;
+            return;
+        }
+        if (result.confirmation) {
+            return { confirmation: result.confirmation, async confirm() {
                 try {
                     await confirmDraft(attempt);
                     saved = undefined;
                 } catch { failed = true; }
-            },
-            async reject() {
-                try {
-                    saved = await resolveDraft(attempt, "rejected");
-                    if (attempt.data && !saved) {
-                        blocked = "No se registró tu solicitud y el borrador ya no está disponible. Vuelve a cargar el formulario para empezar de nuevo.";
-                        return false;
-                    }
-                    return current();
-                } catch {
-                    blocked = "No se registró tu solicitud. Libera espacio en el navegador y vuelve a cargar el formulario.";
-                    return false;
-                }
-            }
-        };
+            } };
+        }
+        try {
+            saved = await resolveDraft(attempt, "rejected");
+            if (attempt.data && !saved) {
+                blocked = "No se registró tu solicitud y el borrador ya no está disponible. Vuelve a cargar el formulario para empezar de nuevo.";
+            } else if (current()) return result;
+        } catch {
+            blocked = "No se registró tu solicitud. Libera espacio en el navegador y vuelve a cargar el formulario.";
+        }
     }
 
     async function checkStatus(draft: Draft<Fields>) {
